@@ -33,7 +33,10 @@ export function tashkentToday(now: Date): string {
 
 /** Sana (yoki to'liq vaqt) matnini Toshkent kalendar kuniga ("YYYY-MM-DD") aylantiradi; yaroqsiz bo'lsa null */
 function toTashkentDate(value: string): string | null {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return Number.isNaN(Date.parse(value)) ? null : value;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const t = Date.parse(value);
+    return Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== value ? null : value;
+  }
   const t = Date.parse(value);
   return Number.isNaN(t) ? null : tashkentToday(new Date(t));
 }

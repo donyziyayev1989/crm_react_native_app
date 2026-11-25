@@ -34,8 +34,8 @@ export default function FeedingScreen() {
       loading={loading}
       emptyForm={emptyForm}
       fields={[
-        { name: "day", placeholder: "Kun", keyboardType: "numeric", required: true },
-        { name: "title", placeholder: "Vazifa", required: true },
+        { name: "day", placeholder: "Kun", keyboardType: "numeric", required: true, requiredMessage: "Kunni kiriting" },
+        { name: "title", placeholder: "Vazifa", required: true, requiredMessage: "Vazifani kiriting" },
         { name: "note", placeholder: "Izoh (ixtiyoriy)", multiline: true },
       ]}
       toForm={(s) => ({ day: String(s.day), title: s.title, note: s.note || "" })}
@@ -45,7 +45,7 @@ export default function FeedingScreen() {
       fromForm={(v) => ({
         day: parseFeedingDay(v.day) as number,
         title: v.title.trim(),
-        note: v.note.trim() || undefined,
+        note: v.note.trim() || null,
       })}
       collection={db.feeding_steps}
       modalTitle={(e) => (e ? "Tahrirlash" : "Yangi qadam")}

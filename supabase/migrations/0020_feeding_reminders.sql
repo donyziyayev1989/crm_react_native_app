@@ -17,6 +17,7 @@ create table if not exists crm.feeding_steps (
 
 alter table crm.feeding_steps enable row level security;
 grant select, insert, update, delete on crm.feeding_steps to authenticated;
+revoke all on crm.feeding_steps from anon;
 grant all on crm.feeding_steps to service_role;
 
 drop policy if exists feeding_steps_staff_all on crm.feeding_steps;
@@ -37,6 +38,7 @@ end $$;
 
 -- ─── Yuborilgan eslatmalar jurnali (takror yuborilmasligi uchun) ────────────
 -- lot_id: partiya id'si (crm jadvallaridagi kabi matn ko'rinishida).
+-- Har bir qadam partiya uchun bir marta yuboriladi (keyin kun/sana o'zgartirilsa qayta yuborilmaydi).
 -- RLS yoqilgan, siyosat yo'q: faqat service_role (Edge Function) yozadi/o'qiydi.
 create table if not exists crm.feeding_reminder_log (
   lot_id text not null,

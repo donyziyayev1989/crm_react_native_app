@@ -46,3 +46,23 @@ test("feeding: buildFeedingMessages matn va data", () => {
   assert.equal(m.channelId, "leads");
   assert.equal(m.to, "ExponentPushToken[a]");
 });
+
+test("feeding: lotDay mavjud bo'lmagan sanani rad etadi", () => {
+  assert.equal(lotDay("2026-02-30", "2026-03-05"), null);
+});
+
+test("feeding: buildFeedingMessages ikki qadam vergul bilan", () => {
+  const [m] = buildFeedingMessages(
+    {
+      lotId: "l1",
+      lotName: "A",
+      day: 3,
+      steps: [
+        { id: "s1", day: 3, title: "Vaksina" },
+        { id: "s2", day: 3, title: "Vitamin" },
+      ],
+    },
+    ["ExponentPushToken[a]"],
+  );
+  assert.equal(m.body, "A partiya jo'jalariga 3-kun: Vaksina, Vitamin zarur");
+});

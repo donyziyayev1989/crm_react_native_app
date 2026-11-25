@@ -119,9 +119,10 @@ export interface FeedingStep {
   id?: string;
   day: number;
   title: string;
-  note?: string;
+  note?: string | null;
   sort?: number;
 }
+
 export interface Tag {
   id?: string;
   name: string;
