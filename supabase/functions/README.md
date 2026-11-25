@@ -72,10 +72,13 @@ Ixtiyoriy: `EXPO_ACCESS_TOKEN` (Expo "enhanced push security" yoqilgan bo'lsa).
 
 ## Jo'ja oziqlantirish eslatmalari (`feeding-reminders`)
 
-Shablon `crm.feeding_steps` da (ilovada tahrirlanadi). Migratsiya `0020_feeding_reminders.sql` pg_cron orqali har kuni
-`crm.run_feeding_reminders()` ni ishga tushiradi, u `feeding-reminders` ni chaqiradi. Funksiya Toshkent vaqti bo'yicha
-bugun nechanchi kunligini (partiya sanasi = 1-kun) hisoblaydi va shu kundagi qadamlar uchun faol admin/operator
-qurilmalariga push yuboradi. Yuborilganlar `crm.feeding_reminder_log` da yoziladi, shuning uchun qayta chaqiruv takrorlamaydi.
+Shablon `crm.feeding_steps` da (ilovada tahrirlanadi). Migratsiya `0021_feeding_reminders_v2.sql` pg_cron orqali **har soatda**
+`crm.run_feeding_reminders()` ni ishga tushiradi, u `feeding-reminders` ni chaqiradi. Funksiya faqat `crm.settings` dagi
+`feeding_notify_hour` (Toshkent vaqti, 0..23, standart 8) soatida ishlaydi, boshqa soatlarda `{"skipped":"hour"}` qaytaradi.
+U bugun nechanchi kunligini (partiya sanasi = 1-kun) hisoblaydi, to'liq sotilgan partiyalarni o'tkazib yuboradi va har partiya
+uchun bitta jamlangan push yuboradi: bugungi qadamlar + oldin yuborilgan, lekin ilovada hali "bajarildi" deb belgilanmagan
+(kechikkan) qadamlar. Jurnal `crm.feeding_reminder_log` da (`first_sent_on`, `last_sent_on`, `done_at`), qayta chaqiruv takrorlamaydi.
+`0021` migratsiyasi va shu funksiyani birga deploy qiling (eski funksiya `sent_on` ustuniga yozadi va 0021 dan keyin ishlamaydi).
 Sir `notify-lead` bilan bir xil (`PUSH_WEBHOOK_SECRET`; `crm.private_config` dagi `push_secret` ham shu).
 
 `supabase/config.toml` bo'lsa:
