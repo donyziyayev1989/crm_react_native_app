@@ -1,3 +1,4 @@
+import FeedingBell from "@/components/FeedingBell";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Link, Stack } from "expo-router";
 import React from "react";
@@ -11,15 +12,18 @@ export default function Index() {
           title: "Bosh sahifa",
           headerTitleAlign: "center",
           headerRight: () => (
-            <Link href="/profile" asChild>
-              <Pressable className="p-3">
-                <MaterialIcons
-                  name="account-circle"
-                  size={24}
-                  color="#6b7280"
-                />
-              </Pressable>
-            </Link>
+            <View style={{ flexDirection: "row" }}>
+              <FeedingBell />
+              <Link href="/profile" asChild>
+                <Pressable className="p-3">
+                  <MaterialIcons
+                    name="account-circle"
+                    size={24}
+                    color="#6b7280"
+                  />
+                </Pressable>
+              </Link>
+            </View>
           ),
         }}
       />

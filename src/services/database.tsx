@@ -613,8 +613,9 @@ export async function markFeedingDone(lotId: string, stepId: string): Promise<vo
  * (kalit lot_id + step_id), `createCollection` esa `id` bo'yicha tartiblaydi/patch qiladi, shuning
  * uchun alohida kuzatuvchi: birinchi fetch + shu partiya hodisalarida qayta fetch.
  */
+/** lotId = null: barcha partiyalarning bajarilmagan vazifalari */
 export function watchPendingFeeding(
-  lotId: string,
+  lotId: string | null,
   callback: (rows: FeedingLogRow[]) => void,
 ): () => void {
   let active = true;
@@ -622,11 +623,12 @@ export function watchPendingFeeding(
   let seq = 0;
   const load = async () => {
     const mySeq = ++seq;
-    const { data, error } = await supabase
+    let q = supabase
       .from("feeding_reminder_log")
       .select("lot_id, step_id, first_sent_on, last_sent_on, done_at")
-      .eq("lot_id", lotId)
       .is("done_at", null);
+    if (lotId !== null) q = q.eq("lot_id", lotId);
+    const { data, error } = await q;
     if (!active || mySeq !== seq) return;
     if (error) {
       console.warn("watchPendingFeeding:", error);
@@ -641,13 +643,13 @@ export function watchPendingFeeding(
   load().catch((e) => console.warn("watchPendingFeeding:", e));
   let subscribed = false;
   const channel = supabase
-    .channel(`crm-feeding-log-${lotId}-${Math.random().toString(36).slice(2)}`)
+    .channel(`crm-feeding-log-${lotId ?? "all"}-${Math.random().toString(36).slice(2)}`)
     .on(
       "postgres_changes" as any,
       { event: "*", schema: "crm", table: "feeding_reminder_log" },
       (payload: any) => {
         const row = payload.new?.lot_id !== undefined ? payload.new : payload.old;
-        if (!row || row.lot_id === undefined || row.lot_id === lotId) schedule();
+        if (lotId === null || !row || row.lot_id === undefined || row.lot_id === lotId) schedule();
       },
     )
     .subscribe((status: string) => {
