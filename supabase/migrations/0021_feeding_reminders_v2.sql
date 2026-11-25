@@ -20,7 +20,8 @@ alter table crm.feeding_reminder_log add column if not exists last_sent_on date;
 alter table crm.feeding_reminder_log add column if not exists done_at timestamptz;
 alter table crm.feeding_reminder_log add column if not exists done_by uuid references auth.users (id) on delete set null;
 
-update crm.feeding_reminder_log set last_sent_on = first_sent_on where last_sent_on is null;
+-- v1 da yuborilgan eski qatorlar "kutilmoqda" bo'lib qolmasin (eski qadamlar oqimi bo'lmasin): done_at ham qo'yiladi.
+update crm.feeding_reminder_log set last_sent_on = first_sent_on, done_at = coalesce(done_at, now()) where last_sent_on is null;
 
 -- ─── Jurnal: xodimlar o'qiy oladi (yozish faqat service_role / RPC orqali) ──
 grant select on crm.feeding_reminder_log to authenticated;

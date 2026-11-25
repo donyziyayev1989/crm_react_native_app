@@ -619,13 +619,15 @@ export function watchPendingFeeding(
 ): () => void {
   let active = true;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let seq = 0;
   const load = async () => {
+    const mySeq = ++seq;
     const { data, error } = await supabase
       .from("feeding_reminder_log")
       .select("lot_id, step_id, first_sent_on, last_sent_on, done_at")
       .eq("lot_id", lotId)
       .is("done_at", null);
-    if (!active) return;
+    if (!active || mySeq !== seq) return;
     if (error) {
       console.warn("watchPendingFeeding:", error);
       return;
@@ -636,7 +638,7 @@ export function watchPendingFeeding(
     if (timer) clearTimeout(timer);
     timer = setTimeout(load, 150);
   };
-  load();
+  load().catch((e) => console.warn("watchPendingFeeding:", e));
   let subscribed = false;
   const channel = supabase
     .channel(`crm-feeding-log-${lotId}-${Math.random().toString(36).slice(2)}`)

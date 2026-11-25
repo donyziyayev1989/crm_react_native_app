@@ -37,7 +37,8 @@ Deno.serve(async (req) => {
   }
 
   const now = new Date();
-  const { data: hourRow } = await crm.from("settings").select("text").eq("id", "feeding_notify_hour").maybeSingle();
+  const { data: hourRow, error: hourErr } = await crm.from("settings").select("text").eq("id", "feeding_notify_hour").maybeSingle();
+  if (hourErr) console.error("feeding_notify_hour read failed:", hourErr);
   if (tashkentHour(now) !== parseNotifyHour(hourRow?.text)) return json({ skipped: "hour" });
 
   const today = tashkentToday(now);
