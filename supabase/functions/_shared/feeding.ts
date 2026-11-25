@@ -74,3 +74,52 @@ export function buildFeedingMessages(r: DueReminder, tokens: string[]): FeedingM
     data: { type: "feeding", lotId: r.lotId },
   }));
 }
+
+/** Toshkent vaqti bo'yicha joriy soat (0..23) */
+export function tashkentHour(now: Date): number {
+  return new Date(now.getTime() + TASHKENT_OFFSET_MS).getUTCHours();
+}
+
+/** Eslatma soati sozlamasi: 0..23 butun son matni, aks holda 8 */
+export function parseNotifyHour(text: unknown): number {
+  if (typeof text !== "string" || !/^\d{1,2}$/.test(text.trim())) return 8;
+  const n = Number(text.trim());
+  return n >= 0 && n <= 23 ? n : 8;
+}
+
+/** Partiya to'liq sotilganmi: sotilgan (buyurtmalar yig'indisi) >= jo'jalar soni - yo'qolgani. Soni 0/yo'q bo'lsa false */
+export function isSoldOut(
+  lot: { product_count?: number | null; lost_products?: number | null },
+  ordersSum: number,
+): boolean {
+  const count = lot.product_count ?? 0;
+  if (count <= 0) return false;
+  return ordersSum >= count - (lot.lost_products ?? 0);
+}
+
+export interface DigestItem {
+  day: number;
+  title: string;
+  lateDays: number;
+}
+
+/** Bir partiya uchun bitta jamlangan push (kechikkan va bugungi vazifalar kun bo'yicha tartiblangan) */
+export function buildDigestMessages(
+  d: { lotId: string; lotName: string; items: DigestItem[] },
+  tokens: string[],
+): FeedingMessage[] {
+  const items = [...d.items].sort((a, b) => a.day - b.day);
+  const title = `${d.lotName} partiya — boqish vazifalari`;
+  const body =
+    `${d.lotName} partiya jo'jalariga: ` +
+    items.map((i) => `${i.day}-kun ${i.title}` + (i.lateDays > 0 ? ` (${i.lateDays} kun kechikdi)` : "")).join(", ");
+  return tokens.map((to) => ({
+    to,
+    title,
+    body,
+    sound: "default",
+    priority: "high",
+    channelId: "leads",
+    data: { type: "feeding", lotId: d.lotId },
+  }));
+}

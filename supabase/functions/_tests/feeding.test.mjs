@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildFeedingMessages, dueReminders, lotDay, tashkentToday } from "../_shared/feeding.ts";
+import {
+  buildDigestMessages,
+  buildFeedingMessages,
+  dueReminders,
+  isSoldOut,
+  lotDay,
+  parseNotifyHour,
+  tashkentHour,
+  tashkentToday,
+} from "../_shared/feeding.ts";
 
 test("feeding: tashkentToday UTC+5 bo'yicha sanani beradi", () => {
   assert.equal(tashkentToday(new Date("2026-11-25T20:00:00Z")), "2026-11-26");
@@ -65,4 +74,45 @@ test("feeding: buildFeedingMessages ikki qadam vergul bilan", () => {
     ["ExponentPushToken[a]"],
   );
   assert.equal(m.body, "A partiya jo'jalariga 3-kun: Vaksina, Vitamin zarur");
+});
+
+test("feeding: tashkentHour UTC+5 bo'yicha soatni beradi", () => {
+  assert.equal(tashkentHour(new Date("2026-11-25T03:00:00Z")), 8);
+  assert.equal(tashkentHour(new Date("2026-11-25T19:30:00Z")), 0);
+});
+
+test("feeding: parseNotifyHour faqat 0..23 butun son, aks holda 8", () => {
+  assert.equal(parseNotifyHour("7"), 7);
+  assert.equal(parseNotifyHour("23"), 23);
+  assert.equal(parseNotifyHour("0"), 0);
+  assert.equal(parseNotifyHour("24"), 8);
+  assert.equal(parseNotifyHour("abc"), 8);
+  assert.equal(parseNotifyHour(undefined), 8);
+  assert.equal(parseNotifyHour("7.5"), 8);
+});
+
+test("feeding: isSoldOut sotilgan va yo'qolganlarni hisobga oladi", () => {
+  assert.equal(isSoldOut({ product_count: 100, lost_products: 5 }, 95), true);
+  assert.equal(isSoldOut({ product_count: 100, lost_products: 5 }, 94), false);
+  assert.equal(isSoldOut({ product_count: 0 }, 0), false);
+  assert.equal(isSoldOut({ product_count: null }, 10), false);
+});
+
+test("feeding: buildDigestMessages kun bo'yicha tartiblaydi va kechikishni yozadi", () => {
+  const [m] = buildDigestMessages(
+    {
+      lotId: "l1",
+      lotName: "A",
+      items: [
+        { day: 5, title: "Vitamin", lateDays: 0 },
+        { day: 3, title: "Vaksina", lateDays: 2 },
+      ],
+    },
+    ["ExponentPushToken[a]"],
+  );
+  assert.equal(m.title, "A partiya — boqish vazifalari");
+  assert.equal(m.body, "A partiya jo'jalariga: 3-kun Vaksina (2 kun kechikdi), 5-kun Vitamin");
+  assert.deepEqual(m.data, { type: "feeding", lotId: "l1" });
+  assert.equal(m.channelId, "leads");
+  assert.equal(m.to, "ExponentPushToken[a]");
 });
