@@ -15,6 +15,7 @@ import {
   FAQ,
   User,
   LotExpense,
+  FeedingLogRow,
   FeedingStep,
   WithId,
 } from "@interfaces/index";
@@ -599,6 +600,65 @@ export async function confirmLead(args: ConfirmArgs): Promise<{
   if (error) throw error;
   const res = (data ?? {}) as { customer_id?: string; order_ids?: string[] };
   return { customer_id: res.customer_id ?? "", order_ids: res.order_ids ?? [] };
+}
+
+/** "Bajarildi" belgisi (`crm.mark_feeding_done`): idempotent, faqat xodimlar */
+export async function markFeedingDone(lotId: string, stepId: string): Promise<void> {
+  const { error } = await supabase.rpc("mark_feeding_done", { p_lot_id: lotId, p_step_id: stepId });
+  if (error) throw error;
+}
+
+/**
+ * Partiyaning bajarilmagan boqish eslatmalari. `crm.feeding_reminder_log`da `id` ustuni yo'q
+ * (kalit lot_id + step_id), `createCollection` esa `id` bo'yicha tartiblaydi/patch qiladi, shuning
+ * uchun alohida kuzatuvchi: birinchi fetch + shu partiya hodisalarida qayta fetch.
+ */
+export function watchPendingFeeding(
+  lotId: string,
+  callback: (rows: FeedingLogRow[]) => void,
+): () => void {
+  let active = true;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const load = async () => {
+    const { data, error } = await supabase
+      .from("feeding_reminder_log")
+      .select("lot_id, step_id, first_sent_on, last_sent_on, done_at")
+      .eq("lot_id", lotId)
+      .is("done_at", null);
+    if (!active) return;
+    if (error) {
+      console.warn("watchPendingFeeding:", error);
+      return;
+    }
+    callback((data ?? []) as FeedingLogRow[]);
+  };
+  const schedule = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(load, 150);
+  };
+  load();
+  let subscribed = false;
+  const channel = supabase
+    .channel(`crm-feeding-log-${lotId}-${Math.random().toString(36).slice(2)}`)
+    .on(
+      "postgres_changes" as any,
+      { event: "*", schema: "crm", table: "feeding_reminder_log" },
+      (payload: any) => {
+        const row = payload.new?.lot_id !== undefined ? payload.new : payload.old;
+        if (!row || row.lot_id === undefined || row.lot_id === lotId) schedule();
+      },
+    )
+    .subscribe((status: string) => {
+      if (status === "SUBSCRIBED") {
+        if (subscribed) schedule(); // uzilib qayta ulangan: o'tkazib yuborilganlar uchun
+        subscribed = true;
+      }
+    });
+  return () => {
+    active = false;
+    if (timer) clearTimeout(timer);
+    supabase.removeChannel(channel);
+  };
 }
 
 // Types

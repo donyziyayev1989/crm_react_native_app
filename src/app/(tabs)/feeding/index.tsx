@@ -6,7 +6,7 @@ import { orderBy } from "@/services/query";
 import { parseFeedingDay } from "@/utils/feeding";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import React, { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Alert, FlatList, Modal, Pressable, Text, View } from "react-native";
 
 type FeedingFormValues = { day: string; title: string; note: string };
 const emptyForm: FeedingFormValues = { day: "", title: "", note: "" };
@@ -27,8 +27,64 @@ export default function FeedingScreen() {
     return () => unsub();
   }, []);
 
+  const [hour, setHour] = useState(8);
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  useEffect(() => {
+    db.settings
+      .get("feeding_notify_hour")
+      .then((doc) => {
+        const h = parseInt(doc?.text ?? "", 10);
+        if (h >= 0 && h <= 23) setHour(h);
+      })
+      .catch(console.error);
+  }, []);
+
+  const saveHour = async (h: number) => {
+    setPickerOpen(false);
+    const prev = hour;
+    setHour(h);
+    try {
+      await db.settings.set("feeding_notify_hour", { text: String(h) });
+    } catch {
+      setHour(prev);
+      Alert.alert("Xato", "Saqlab bo'lmadi");
+    }
+  };
+
   return (
-    <SimpleCrudScreen<WithId<FeedingStep>, FeedingFormValues>
+    <View className="flex-1">
+      <Pressable
+        onPress={() => setPickerOpen(true)}
+        className="flex-row items-center justify-between bg-white px-4 py-3 border-b border-gray-200"
+      >
+        <Text className="text-gray-700">Bildirishnoma vaqti: {String(hour).padStart(2, "0")}:00</Text>
+        <MaterialIcons name="schedule" size={20} color="#6b7280" />
+      </Pressable>
+      <Modal visible={pickerOpen} transparent animationType="fade" onRequestClose={() => setPickerOpen(false)}>
+        <Pressable className="flex-1 bg-black/40 justify-center px-8" onPress={() => setPickerOpen(false)}>
+          <View className="bg-white rounded-xl max-h-[70%]">
+            <Text className="text-base font-bold text-gray-800 p-4">Bildirishnoma vaqti</Text>
+            <FlatList
+              data={Array.from({ length: 24 }, (_, i) => i)}
+              keyExtractor={(h) => String(h)}
+              initialScrollIndex={Math.max(0, hour - 2)}
+              getItemLayout={(_, i) => ({ length: 48, offset: 48 * i, index: i })}
+              renderItem={({ item: h }) => (
+                <Pressable
+                  onPress={() => saveHour(h)}
+                  className={`h-12 justify-center px-4 ${h === hour ? "bg-orange-50" : ""}`}
+                >
+                  <Text className={h === hour ? "text-orange-700 font-bold" : "text-gray-700"}>
+                    {String(h).padStart(2, "0")}:00
+                  </Text>
+                </Pressable>
+              )}
+            />
+          </View>
+        </Pressable>
+      </Modal>
+      <SimpleCrudScreen<WithId<FeedingStep>, FeedingFormValues>
       title="Boqish tartibi"
       items={steps}
       loading={loading}
@@ -74,5 +130,6 @@ export default function FeedingScreen() {
         </Card>
       )}
     />
+    </View>
   );
 }

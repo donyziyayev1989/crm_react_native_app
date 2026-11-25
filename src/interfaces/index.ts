@@ -123,6 +123,16 @@ export interface FeedingStep {
   sort?: number;
 }
 
+/** crm.feeding_reminder_log qatori (`id` ustuni yo'q: kalit — lot_id + step_id) */
+export interface FeedingLogRow {
+  id?: string;
+  lot_id: string;
+  step_id: string;
+  first_sent_on: string;
+  last_sent_on: string;
+  done_at: string | null;
+}
+
 export interface Tag {
   id?: string;
   name: string;

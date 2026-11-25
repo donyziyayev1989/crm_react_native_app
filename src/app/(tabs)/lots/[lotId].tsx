@@ -1,3 +1,4 @@
+import FeedingTasks from "@/components/FeedingTasks";
 import LostProductModal from "@/components/LostProductModal";
 import LotExpenseList from "@/components/LotExpenseList";
 import LotExpenseModal from "@/components/LotExpenseModal";
@@ -219,6 +220,8 @@ const OrderDetail = () => {
           title: lot?.name ?? "Partiya tafsiloti",
         }}
       />
+
+      <FeedingTasks lotId={lotId as string} />
 
       <View style={styles.tabBar}>
         <Pressable
