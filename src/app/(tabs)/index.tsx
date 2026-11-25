@@ -42,6 +42,12 @@ export default function Index() {
             <Text style={styles.cardText}>Teglar</Text>
           </Pressable>
         </Link>
+        <Link href="/feeding" asChild>
+          <Pressable style={styles.card}>
+            <MaterialIcons name="pets" size={32} color="#f97316" />
+            <Text style={styles.cardText}>Boqish tartibi</Text>
+          </Pressable>
+        </Link>
         <Link href="/orders" asChild>
           <Pressable style={styles.card}>
             <MaterialIcons name="assignment" size={32} color="#10b981" />

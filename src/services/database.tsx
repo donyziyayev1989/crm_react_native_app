@@ -15,6 +15,7 @@ import {
   FAQ,
   User,
   LotExpense,
+  FeedingStep,
   WithId,
 } from "@interfaces/index";
 import type { ConfirmArgs } from "@/utils/leads";
@@ -570,6 +571,7 @@ const db = {
   lead_messages: createSubCollection<LeadMessage>("lead_messages", "chat_id"),
   faqs: createCollection<FAQ>("faqs", undefined, { schema: "public", adapter: faqAdapter }),
   settings: createCollection<any>("settings"),
+  feeding_steps: createCollection<FeedingStep>("feeding_steps", undefined, { offline: true }),
   lot_expenses: createCollection<LotExpense>("lot_expenses", undefined, {
     schema: "public",
     offline: true,

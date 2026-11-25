@@ -115,6 +115,13 @@ export interface Customer {
   telegram_id?: string;
 }
 
+export interface FeedingStep {
+  id?: string;
+  day: number;
+  title: string;
+  note?: string;
+  sort?: number;
+}
 export interface Tag {
   id?: string;
   name: string;

@@ -117,6 +117,15 @@ export default function TabLayout() {
         />
 
         <Tabs.Screen
+          name="feeding/index"
+          options={{
+            title: "Boqish tartibi",
+            href: null,
+            tabBarIcon: ({ color, size }) => <MaterialIcons name="pets" size={size} color={color} />,
+          }}
+        />
+
+        <Tabs.Screen
           name="tags/index"
           options={{
             title: "Teglar",

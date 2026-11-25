@@ -45,6 +45,8 @@ interface SimpleCrudScreenProps<T extends { id?: string }, F extends FieldValues
   ListEmptyComponent?: React.ReactElement | null;
   /** Qo'shish tugmasi yashiriladi; renderItem `readOnly` bilan tahrir tugmalarini yashiradi */
   readOnly?: boolean;
+  /** Xato matni qaytarsa — Alert ko'rsatiladi va saqlanmaydi */
+  validate?: (values: F) => string | null;
 }
 
 /**
@@ -65,6 +67,7 @@ function SimpleCrudScreen<T extends { id?: string }, F extends FieldValues>({
   deleteMessage,
   ListEmptyComponent,
   readOnly = false,
+  validate,
 }: SimpleCrudScreenProps<T, F>) {
   const [modalVisible, setModalVisible] = useState(false);
   const [editing, setEditing] = useState<T | null>(null);
@@ -89,6 +92,11 @@ function SimpleCrudScreen<T extends { id?: string }, F extends FieldValues>({
   };
 
   const onSubmit = async (values: F) => {
+    const invalid = validate?.(values);
+    if (invalid) {
+      Alert.alert("Xato", invalid);
+      return;
+    }
     try {
       const data = fromForm(values, editing);
       if (editing?.id) await collection.update(editing.id, data);
