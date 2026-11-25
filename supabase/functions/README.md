@@ -69,3 +69,33 @@ on conflict (key) do update set value = excluded.value;
 Android uchun Expo'ga FCM V1 kaliti kerak: `eas credentials` -> Android -> Google Service Account Key (FCM V1).
 Ilova qayta build qilinadi (`expo-notifications`, `google-services.json` qo'shildi).
 Ixtiyoriy: `EXPO_ACCESS_TOKEN` (Expo "enhanced push security" yoqilgan bo'lsa).
+
+## Jo'ja oziqlantirish eslatmalari (`feeding-reminders`)
+
+Shablon `crm.feeding_steps` da (ilovada tahrirlanadi). Migratsiya `0020_feeding_reminders.sql` pg_cron orqali har kuni
+`crm.run_feeding_reminders()` ni ishga tushiradi, u `feeding-reminders` ni chaqiradi. Funksiya Toshkent vaqti bo'yicha
+bugun nechanchi kunligini (partiya sanasi = 1-kun) hisoblaydi va shu kundagi qadamlar uchun faol admin/operator
+qurilmalariga push yuboradi. Yuborilganlar `crm.feeding_reminder_log` da yoziladi, shuning uchun qayta chaqiruv takrorlamaydi.
+Sir `notify-lead` bilan bir xil (`PUSH_WEBHOOK_SECRET`; `crm.private_config` dagi `push_secret` ham shu).
+
+`supabase/config.toml` bo'lsa:
+
+```toml
+[functions.feeding-reminders]
+verify_jwt = false
+```
+
+Deploy (config.toml bo'lmasa `--no-verify-jwt` shart):
+
+```
+supabase secrets set PUSH_WEBHOOK_SECRET=<notify-lead dagi bilan bir xil>   # hali o'rnatilmagan bo'lsa
+supabase functions deploy feeding-reminders --no-verify-jwt
+```
+
+SQL muharririda (`push_secret` `notify-lead` uchun allaqachon kiritilgan bo'lishi kerak):
+
+```sql
+insert into crm.private_config (key, value) values
+  ('feeding_function_url', 'https://<project-ref>.supabase.co/functions/v1/feeding-reminders')
+on conflict (key) do update set value = excluded.value;
+```
