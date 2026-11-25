@@ -58,7 +58,7 @@ export default function FeedingTasks({
   };
 
   return (
-    <ScrollView contentContainerClassName="px-3 pt-3 pb-6">
+    <ScrollView contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 24 }}>
       <Card>
         <Text className="text-base font-bold text-gray-800 mb-2">Boqish vazifalari</Text>
         {rows.length === 0 && (
