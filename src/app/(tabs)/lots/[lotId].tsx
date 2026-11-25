@@ -12,7 +12,7 @@ import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { callPhone, openTelegram } from "@utils/actions";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 /**
  * Lot Detail View (Partiya tafsiloti)
@@ -223,6 +223,11 @@ const OrderDetail = () => {
       />
 
       <View style={styles.tabBar}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabRow}
+        >
         <Pressable
           onPress={() => setActiveTab("orders")}
           style={[styles.tabItem, activeTab === "orders" && styles.activeTab]}
@@ -275,6 +280,7 @@ const OrderDetail = () => {
             Boqish ({feedingCount})
           </Text>
         </Pressable>
+        </ScrollView>
       </View>
 
       {/* Doim o'rnatilgan: tab sonini hisoblash uchun watch ishlab turadi */}
@@ -379,16 +385,16 @@ const styles = StyleSheet.create({
   },
   btnText: { color: "#fff", fontSize: 15, fontWeight: "600" },
   tabBar: {
-    flexDirection: "row",
     backgroundColor: "#fff",
     borderBottomWidth: 1,
     borderBottomColor: "#e5e7eb",
   },
+  tabRow: { flexDirection: "row", flexGrow: 1 },
   tabItem: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: "center",
     paddingVertical: 14,
-    paddingHorizontal: 2,
+    paddingHorizontal: 16,
     borderBottomWidth: 2,
     borderBottomColor: "transparent",
   },
@@ -396,7 +402,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "#6366f1",
   },
   tabText: {
-    fontSize: 13,
+    fontSize: 14,
     color: "#6b7280",
     fontWeight: "500",
   },
