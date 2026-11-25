@@ -1,6 +1,10 @@
 import Select from "@/components/Select";
 import { useRefData } from "@/providers/ReferenceData";
-import { activeFilterCount, CustomerFilter, emptyCustomerFilter } from "@/utils/customerFilter";
+import {
+  activeFilterCount,
+  CustomerFilter,
+  emptyCustomerFilter,
+} from "@/utils/customerFilter";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import React, { useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -17,11 +21,21 @@ interface Props {
 const Search = ({ value, onChange, resultCount, totalCount }: Props) => {
   const { lots, regions, tags } = useRefData();
   const [showFilter, setShowFilter] = useState(false);
-  const allLots = useMemo(() => lots.map((l) => ({ label: l.name, value: l.id })), [lots]);
-  const allRegions = useMemo(() => regions.map((r) => ({ label: r.name, value: r.name })), [regions]);
-  const allTags = useMemo(() => tags.map((t) => ({ label: t.name, value: t.id })), [tags]);
+  const allLots = useMemo(
+    () => lots.map((l) => ({ label: l.name, value: l.id })),
+    [lots],
+  );
+  const allRegions = useMemo(
+    () => regions.map((r) => ({ label: r.name, value: r.name })),
+    [regions],
+  );
+  const allTags = useMemo(
+    () => tags.map((t) => ({ label: t.name, value: t.id })),
+    [tags],
+  );
 
-  const set = (patch: Partial<CustomerFilter>) => onChange({ ...value, ...patch });
+  const set = (patch: Partial<CustomerFilter>) =>
+    onChange({ ...value, ...patch });
   const count = activeFilterCount(value);
   const isFiltered = count > 0 || value.q.trim() !== "";
 
@@ -38,7 +52,7 @@ const Search = ({ value, onChange, resultCount, totalCount }: Props) => {
   ].filter(Boolean) as { key: keyof CustomerFilter; label: string }[];
 
   return (
-    <View className="bg-white border-b border-gray-200 pb-2">
+    <View className="bg-white border-gray-200 pb-2">
       <View className="flex-row items-center px-3 pt-3 gap-2">
         <View className="flex-1 flex-row items-center bg-gray-100 rounded-xl px-3">
           <MaterialIcons name="search" size={22} color="#9ca3af" />
@@ -52,7 +66,11 @@ const Search = ({ value, onChange, resultCount, totalCount }: Props) => {
             className="flex-1 py-3 px-2 text-base text-gray-800"
           />
           {value.q !== "" && (
-            <Pressable onPress={() => set({ q: "" })} hitSlop={10} accessibilityLabel="Qidiruvni tozalash">
+            <Pressable
+              onPress={() => set({ q: "" })}
+              hitSlop={10}
+              accessibilityLabel="Qidiruvni tozalash"
+            >
               <MaterialIcons name="cancel" size={20} color="#9ca3af" />
             </Pressable>
           )}
@@ -64,7 +82,11 @@ const Search = ({ value, onChange, resultCount, totalCount }: Props) => {
             showFilter || count > 0 ? "bg-indigo-50" : "bg-gray-100"
           }`}
         >
-          <MaterialIcons name="tune" size={22} color={showFilter || count > 0 ? "#6366f1" : "#6b7280"} />
+          <MaterialIcons
+            name="tune"
+            size={22}
+            color={showFilter || count > 0 ? "#6366f1" : "#6b7280"}
+          />
           {count > 0 && (
             <View className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-indigo-500 items-center justify-center">
               <Text className="text-white text-[11px] font-bold">{count}</Text>
@@ -109,7 +131,15 @@ const Search = ({ value, onChange, resultCount, totalCount }: Props) => {
       )}
 
       {chips.length > 0 && !showFilter && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 8, gap: 6 }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{
+            paddingHorizontal: 12,
+            paddingTop: 8,
+            gap: 6,
+          }}
+        >
           {chips.map((c) => (
             <Pressable
               key={c.key}
@@ -118,7 +148,12 @@ const Search = ({ value, onChange, resultCount, totalCount }: Props) => {
               accessibilityLabel={`${c.label} filtrini olib tashlash`}
             >
               <Text className="text-indigo-700 text-sm">{c.label}</Text>
-              <MaterialIcons name="close" size={16} color="#4f46e5" style={{ marginLeft: 4 }} />
+              <MaterialIcons
+                name="close"
+                size={16}
+                color="#4f46e5"
+                style={{ marginLeft: 4 }}
+              />
             </Pressable>
           ))}
         </ScrollView>
@@ -126,11 +161,15 @@ const Search = ({ value, onChange, resultCount, totalCount }: Props) => {
 
       <View className="flex-row items-center justify-between px-3 pt-2">
         <Text className="text-sm text-gray-500">
-          {isFiltered ? `${resultCount} ta topildi (jami ${totalCount})` : `${totalCount} ta mijoz`}
+          {isFiltered
+            ? `${resultCount} ta topildi (jami ${totalCount})`
+            : `${totalCount} ta mijoz`}
         </Text>
         {isFiltered && (
           <Pressable onPress={() => onChange(emptyCustomerFilter)} hitSlop={8}>
-            <Text className="text-sm font-semibold text-indigo-600">Tozalash</Text>
+            <Text className="text-sm font-semibold text-indigo-600">
+              Tozalash
+            </Text>
           </Pressable>
         )}
       </View>
