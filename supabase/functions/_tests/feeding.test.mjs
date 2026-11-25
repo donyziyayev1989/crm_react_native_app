@@ -1,0 +1,48 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildFeedingMessages, dueReminders, lotDay, tashkentToday } from "../_shared/feeding.ts";
+
+test("feeding: tashkentToday UTC+5 bo'yicha sanani beradi", () => {
+  assert.equal(tashkentToday(new Date("2026-11-25T20:00:00Z")), "2026-11-26");
+  assert.equal(tashkentToday(new Date("2026-11-25T18:59:00Z")), "2026-11-25");
+});
+
+test("feeding: lotDay kunlarni hisoblaydi", () => {
+  assert.equal(lotDay("2026-11-25", "2026-11-25"), 1);
+  assert.equal(lotDay("2026-11-20T19:30:00Z", "2026-11-21"), 1);
+  assert.equal(lotDay("2026-11-20", "2026-11-25"), 6);
+  assert.ok(lotDay("2026-11-30", "2026-11-25") < 1);
+  assert.equal(lotDay("abc", "2026-11-25"), null);
+});
+
+test("feeding: dueReminders partiya bo'yicha guruhlaydi, kelajak partiyani o'tkazadi", () => {
+  const lots = [
+    { id: "l1", name: "A", date: "2026-11-23" },
+    { id: "l2", name: "B", date: "2026-12-01" },
+    { id: "l3", name: "C", date: "abc" },
+  ];
+  const steps = [
+    { id: "s1", day: 3, title: "Vaksina" },
+    { id: "s2", day: 3, title: "Vitamin", note: "x" },
+    { id: "s3", day: 5, title: "Boshqa" },
+    { id: "s4", day: 0, title: "Nol" },
+  ];
+  const r = dueReminders(lots, steps, "2026-11-25");
+  assert.equal(r.length, 1);
+  assert.equal(r[0].lotId, "l1");
+  assert.equal(r[0].lotName, "A");
+  assert.equal(r[0].day, 3);
+  assert.equal(r[0].steps.length, 2);
+});
+
+test("feeding: buildFeedingMessages matn va data", () => {
+  const [m] = buildFeedingMessages(
+    { lotId: "l1", lotName: "A", day: 3, steps: [{ id: "s1", day: 3, title: "Vaksina" }] },
+    ["ExponentPushToken[a]"],
+  );
+  assert.equal(m.title, "A partiya — 3-kun");
+  assert.equal(m.body, "A partiya jo'jalariga 3-kun: Vaksina zarur");
+  assert.deepEqual(m.data, { type: "feeding", lotId: "l1" });
+  assert.equal(m.channelId, "leads");
+  assert.equal(m.to, "ExponentPushToken[a]");
+});

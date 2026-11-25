@@ -14,14 +14,14 @@ export interface LeadRow {
   region_name?: string | null;
 }
 
-export interface ExpoMessage {
+export interface ExpoMessage<D = { type: "lead"; leadId: string }> {
   to: string;
   title: string;
   body: string;
   sound: "default";
   priority: "high";
   channelId: "leads";
-  data: { type: "lead"; leadId: string };
+  data: D;
 }
 
 const SOURCE_LABEL: Record<string, string> = { website: "Sayt", telegram: "Telegram", manual: "Qo'lda" };
