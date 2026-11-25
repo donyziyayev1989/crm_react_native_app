@@ -11,19 +11,17 @@ export default function Index() {
         options={{
           title: "Bosh sahifa",
           headerTitleAlign: "center",
+          headerLeft: () => <FeedingBell />,
           headerRight: () => (
-            <View style={{ flexDirection: "row" }}>
-              <FeedingBell />
-              <Link href="/profile" asChild>
-                <Pressable className="p-3">
-                  <MaterialIcons
-                    name="account-circle"
-                    size={24}
-                    color="#6b7280"
-                  />
-                </Pressable>
-              </Link>
-            </View>
+            <Link href="/profile" asChild>
+              <Pressable className="p-3">
+                <MaterialIcons
+                  name="account-circle"
+                  size={24}
+                  color="#6b7280"
+                />
+              </Pressable>
+            </Link>
           ),
         }}
       />
