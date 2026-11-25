@@ -25,9 +25,10 @@ const OrderDetail = () => {
   const [lot, setLot] = useState<WithId<ProductLot> | null>(null);
   const [orders, setOrders] = useState<WithId<Order>[]>([]);
   const [expenses, setExpenses] = useState<WithId<LotExpense>[]>([]);
-  const [activeTab, setActiveTab] = useState<"orders" | "expenses" | "lost">(
+  const [activeTab, setActiveTab] = useState<"orders" | "expenses" | "lost" | "feeding">(
     "orders",
   );
+  const [feedingCount, setFeedingCount] = useState(0);
   const [lost, setLost] = useState<(LostProduct & { id: string })[]>([]);
 
   const [addLineModal, setAddLineModal] = useState(false);
@@ -221,8 +222,6 @@ const OrderDetail = () => {
         }}
       />
 
-      <FeedingTasks lotId={lotId as string} />
-
       <View style={styles.tabBar}>
         <Pressable
           onPress={() => setActiveTab("orders")}
@@ -263,9 +262,27 @@ const OrderDetail = () => {
             Yo'qotilgan ({lost.length})
           </Text>
         </Pressable>
+        <Pressable
+          onPress={() => setActiveTab("feeding")}
+          style={[styles.tabItem, activeTab === "feeding" && styles.activeTab]}
+        >
+          <Text
+            style={[
+              styles.tabText,
+              activeTab === "feeding" && styles.activeTabText,
+            ]}
+          >
+            Boqish ({feedingCount})
+          </Text>
+        </Pressable>
       </View>
 
-      {activeTab === "orders" ? (
+      {/* Doim o'rnatilgan: tab sonini hisoblash uchun watch ishlab turadi */}
+      <View style={{ flex: 1, display: activeTab === "feeding" ? "flex" : "none" }}>
+        <FeedingTasks lotId={lotId as string} onCount={setFeedingCount} />
+      </View>
+
+      {activeTab === "feeding" ? null : activeTab === "orders" ? (
         <OrderList
           orders={orders}
           customers={customers}
@@ -371,6 +388,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     paddingVertical: 14,
+    paddingHorizontal: 2,
     borderBottomWidth: 2,
     borderBottomColor: "transparent",
   },
@@ -378,7 +396,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "#6366f1",
   },
   tabText: {
-    fontSize: 14,
+    fontSize: 13,
     color: "#6b7280",
     fontWeight: "500",
   },

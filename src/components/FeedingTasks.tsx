@@ -4,13 +4,19 @@ import db, { markFeedingDone, watchPendingFeeding } from "@/services/database";
 import { orderBy } from "@/services/query";
 import { lateDays } from "@/utils/feeding";
 import React, { useEffect, useMemo, useState } from "react";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 
 /** Bugungi sana (Toshkent, UTC+5) YYYY-MM-DD */
 const todayTashkent = () => new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
 
 /** Partiyaning bajarilmagan boqish vazifalari; yo'q bo'lsa "Bajarilmagan vazifa yo'q" ko'rsatiladi */
-export default function FeedingTasks({ lotId }: { lotId: string }) {
+export default function FeedingTasks({
+  lotId,
+  onCount,
+}: {
+  lotId: string;
+  onCount?: (n: number) => void;
+}) {
   const [log, setLog] = useState<FeedingLogRow[]>([]);
   const [steps, setSteps] = useState<WithId<FeedingStep>[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -33,6 +39,10 @@ export default function FeedingTasks({ lotId }: { lotId: string }) {
       .sort((a, b) => a.step.day - b.step.day);
   }, [log, steps]);
 
+  useEffect(() => {
+    onCount?.(rows.length);
+  }, [rows.length, onCount]);
+
   const today = todayTashkent();
 
   const done = async (stepId: string) => {
@@ -48,7 +58,7 @@ export default function FeedingTasks({ lotId }: { lotId: string }) {
   };
 
   return (
-    <View className="px-3 pt-3">
+    <ScrollView contentContainerClassName="px-3 pt-3 pb-6">
       <Card>
         <Text className="text-base font-bold text-gray-800 mb-2">Boqish vazifalari</Text>
         {rows.length === 0 && (
@@ -74,6 +84,6 @@ export default function FeedingTasks({ lotId }: { lotId: string }) {
           );
         })}
       </Card>
-    </View>
+    </ScrollView>
   );
 }
