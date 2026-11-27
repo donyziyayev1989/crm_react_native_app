@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "sale",
+    "name": "Kurka.uz",
     "slug": "sale",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -52,7 +52,8 @@
       [
         "expo-notifications",
         {
-          "color": "#6366f1",
+          "icon": "./src/assets/images/notification-icon.png",
+          "color": "#f97316",
           "defaultChannel": "leads"
         }
       ]
