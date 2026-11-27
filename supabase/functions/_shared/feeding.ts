@@ -123,3 +123,37 @@ export function buildDigestMessages(
     data: { type: "feeding", lotId: d.lotId },
   }));
 }
+
+export interface LotFeedingConfig {
+  id: string; // lot id
+  template_id?: string | null;
+  responsible_id?: string | null;
+  notify_hour?: number | null;
+}
+
+export interface ResolvedLotFeeding {
+  templateId: string | null;
+  responsibleId: string | null;
+  hour: number;
+}
+
+/** Partiya sozlamasi: shablon (yo'q bo'lsa standart), javobgar (yo'q — hammaga), soat (yo'q — umumiy) */
+export function resolveLotFeeding(
+  cfg: LotFeedingConfig | undefined,
+  defaultTemplateId: string | null,
+  globalHour: number,
+  templateIds: Set<string>,
+): ResolvedLotFeeding {
+  const tpl = cfg?.template_id && templateIds.has(cfg.template_id) ? cfg.template_id : defaultTemplateId;
+  const h = cfg?.notify_hour;
+  return {
+    templateId: tpl,
+    responsibleId: cfg?.responsible_id || null,
+    hour: typeof h === "number" && h >= 0 && h <= 23 ? h : globalHour,
+  };
+}
+
+/** Javobgar bo'lsa faqat uning qurilmalari, aks holda barcha xodimlar */
+export function tokensFor(rows: { token: string; user_id: string }[], responsibleId: string | null): string[] {
+  return rows.filter((r) => !responsibleId || r.user_id === responsibleId).map((r) => r.token);
+}

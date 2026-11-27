@@ -115,8 +115,23 @@ export interface Customer {
   telegram_id?: string;
 }
 
+export interface FeedingTemplate {
+  id?: string;
+  name: string;
+  is_default?: boolean;
+}
+
+/** crm.lot_feeding: partiyaning boqish sozlamasi (id = lot id) */
+export interface LotFeeding {
+  id?: string;
+  template_id: string | null; // null — standart shablon
+  responsible_id: string | null; // null — barcha xodimlarga
+  notify_hour: number | null; // null — umumiy soat
+}
+
 export interface FeedingStep {
   id?: string;
+  template_id?: string;
   day: number;
   title: string;
   note?: string | null;

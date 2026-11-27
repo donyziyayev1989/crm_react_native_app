@@ -1,8 +1,9 @@
+import { useFeedingTemplates, useLotFeedingMap } from "@/hooks/useFeedingConfig";
 import { FeedingLogRow, FeedingStep, WithId } from "@/interfaces";
 import { useRefData } from "@/providers/ReferenceData";
 import db, { markFeedingDone, watchPendingFeeding } from "@/services/database";
 import { orderBy } from "@/services/query";
-import { lateDays } from "@/utils/feeding";
+import { lateDays, lotTemplateId } from "@/utils/feeding";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import React, { useEffect, useMemo, useState } from "react";
 import { Alert, FlatList, Modal, Pressable, Text, View } from "react-native";
@@ -17,6 +18,8 @@ export default function FeedingBell() {
   const [steps, setSteps] = useState<WithId<FeedingStep>[]>([]);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const templates = useFeedingTemplates();
+  const lotCfg = useLotFeedingMap();
 
   useEffect(() => watchPendingFeeding(null, setLog), []);
   useEffect(() => {
@@ -32,9 +35,13 @@ export default function FeedingBell() {
     const lotById = new Map(lots.map((l) => [l.id, l]));
     return log
       .map((l) => ({ l, step: stepById.get(l.step_id), lotName: lotById.get(l.lot_id)?.name ?? "—" }))
-      .filter((r): r is { l: FeedingLogRow; step: WithId<FeedingStep>; lotName: string } => !!r.step)
+      // Partiya shabloni almashtirilgan bo'lsa, eski shablon vazifalari ko'rsatilmaydi
+      .filter(
+        (r): r is { l: FeedingLogRow; step: WithId<FeedingStep>; lotName: string } =>
+          !!r.step && r.step.template_id === lotTemplateId(lotCfg.get(r.l.lot_id), templates),
+      )
       .sort((a, b) => a.l.first_sent_on.localeCompare(b.l.first_sent_on) || a.step.day - b.step.day);
-  }, [log, steps, lots]);
+  }, [log, steps, lots, lotCfg, templates]);
 
   const today = todayTashkent();
   const key = (l: FeedingLogRow) => `${l.lot_id}:${l.step_id}`;

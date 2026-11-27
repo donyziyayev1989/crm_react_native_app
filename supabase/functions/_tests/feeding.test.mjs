@@ -116,3 +116,26 @@ test("feeding: buildDigestMessages kun bo'yicha tartiblaydi va kechikishni yozad
   assert.equal(m.channelId, "leads");
   assert.equal(m.to, "ExponentPushToken[a]");
 });
+
+import { resolveLotFeeding, tokensFor } from "../_shared/feeding.ts";
+
+test("feeding: resolveLotFeeding standart qiymatlarga qaytadi", () => {
+  const ids = new Set(["t1", "t2"]);
+  assert.deepEqual(resolveLotFeeding(undefined, "t1", 8, ids), { templateId: "t1", responsibleId: null, hour: 8 });
+  assert.deepEqual(
+    resolveLotFeeding({ id: "l", template_id: "t2", responsible_id: "u1", notify_hour: 6 }, "t1", 8, ids),
+    { templateId: "t2", responsibleId: "u1", hour: 6 },
+  );
+  // o'chirilgan shablon / yaroqsiz soat
+  assert.deepEqual(
+    resolveLotFeeding({ id: "l", template_id: "gone", notify_hour: 30 }, "t1", 8, ids),
+    { templateId: "t1", responsibleId: null, hour: 8 },
+  );
+});
+
+test("feeding: tokensFor javobgar bo'yicha filtrlaydi", () => {
+  const rows = [{ token: "a", user_id: "u1" }, { token: "b", user_id: "u2" }, { token: "c", user_id: "u1" }];
+  assert.deepEqual(tokensFor(rows, null), ["a", "b", "c"]);
+  assert.deepEqual(tokensFor(rows, "u1"), ["a", "c"]);
+  assert.deepEqual(tokensFor(rows, "u3"), []);
+});

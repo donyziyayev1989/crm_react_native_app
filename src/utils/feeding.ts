@@ -13,3 +13,12 @@ export function lateDays(firstSentOn: string, today: string): number {
   if (Number.isNaN(a) || Number.isNaN(b)) return 0;
   return Math.max(0, Math.round((b - a) / 86400000));
 }
+
+/** Partiyaning amaldagi shabloni: tayinlangan (mavjud bo'lsa), aks holda standart */
+export function lotTemplateId(
+  cfg: { template_id?: string | null } | undefined,
+  templates: { id: string; is_default?: boolean }[],
+): string | null {
+  if (cfg?.template_id && templates.some((t) => t.id === cfg.template_id)) return cfg.template_id;
+  return templates.find((t) => t.is_default)?.id ?? null;
+}

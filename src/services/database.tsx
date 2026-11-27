@@ -17,6 +17,8 @@ import {
   LotExpense,
   FeedingLogRow,
   FeedingStep,
+  FeedingTemplate,
+  LotFeeding,
   WithId,
 } from "@interfaces/index";
 import type { ConfirmArgs } from "@/utils/leads";
@@ -573,6 +575,8 @@ const db = {
   faqs: createCollection<FAQ>("faqs", undefined, { schema: "public", adapter: faqAdapter }),
   settings: createCollection<any>("settings"),
   feeding_steps: createCollection<FeedingStep>("feeding_steps", undefined, { offline: true }),
+  feeding_templates: createCollection<FeedingTemplate>("feeding_templates"),
+  lot_feeding: createCollection<LotFeeding>("lot_feeding"),
   lot_expenses: createCollection<LotExpense>("lot_expenses", undefined, {
     schema: "public",
     offline: true,

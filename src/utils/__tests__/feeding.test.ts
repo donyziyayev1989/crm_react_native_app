@@ -1,4 +1,4 @@
-import { lateDays, parseFeedingDay } from "../feeding";
+import { lateDays, lotTemplateId, parseFeedingDay } from "../feeding";
 
 describe("parseFeedingDay", () => {
   it("butun son >= 1 qabul qilinadi", () => {
@@ -22,4 +22,14 @@ describe("lateDays", () => {
     expect(lateDays("2026-11-30", "2026-11-25")).toBe(0);
     expect(lateDays("x", "2026-11-25")).toBe(0);
   });
+});
+
+describe("lotTemplateId", () => {
+  const tpls = [{ id: "a", is_default: true }, { id: "b" }];
+  it("tayinlangan shablon", () => expect(lotTemplateId({ template_id: "b" }, tpls)).toBe("b"));
+  it("sozlama yo'q yoki shablon o'chirilgan — standart", () => {
+    expect(lotTemplateId(undefined, tpls)).toBe("a");
+    expect(lotTemplateId({ template_id: "x" }, tpls)).toBe("a");
+  });
+  it("shablon umuman yo'q", () => expect(lotTemplateId(undefined, [])).toBeNull());
 });

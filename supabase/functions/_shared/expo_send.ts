@@ -9,6 +9,11 @@ const expoAccessToken = () => Deno.env.get("EXPO_ACCESS_TOKEN"); // ixtiyoriy (E
 
 /** Faol admin/operator qurilmalarining Expo tokenlari */
 export async function staffTokens(supabase: Supabase): Promise<string[]> {
+  return (await staffTokenRows(supabase)).map((r) => r.token);
+}
+
+/** Faol admin/operator qurilmalari: token + egasi (user_id) */
+export async function staffTokenRows(supabase: Supabase): Promise<{ token: string; user_id: string }[]> {
   const { data: rows, error } = await supabase.schema("crm").from("push_tokens").select("token, user_id");
   if (error) throw new Error(`tokenlar o'qilmadi: ${error.message}`);
   const userIds = [...new Set((rows ?? []).map((r: { user_id: string }) => r.user_id))];
@@ -23,7 +28,7 @@ export async function staffTokens(supabase: Supabase): Promise<string[]> {
   const allowed = new Set((staff ?? []).map((p: { id: string }) => p.id));
   return (rows ?? [])
     .filter((r: { user_id: string; token: string }) => allowed.has(r.user_id) && isExpoToken(r.token))
-    .map((r: { token: string }) => r.token);
+    .map((r: { token: string; user_id: string }) => ({ token: r.token, user_id: r.user_id }));
 }
 
 /** Xabarlarni Expo'ga yuboradi; `DeviceNotRegistered` tokenlarni `dead` da qaytaradi */
