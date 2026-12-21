@@ -1,7 +1,7 @@
 // Ovozli yordamchi tool'lari (ilova tomoni, MCP-uslubidagi registry). Deklaratsiyalar serverda:
 // supabase/functions/_shared/voice_tools.ts. Bu fayl sof: ma'lumot va I/O tashqaridan beriladi (testlanadi).
 import type { Customer, Order, Product, ProductLot, WithId } from "../interfaces";
-import { digitsOnly } from "./phone";
+import { digitsOnly, last9 } from "./phone";
 
 export type CustomerDraft = {
   name: string;
@@ -23,12 +23,29 @@ export type OrderDraft = {
   note?: string;
 };
 
+export type CallType = "incoming" | "outgoing" | "missed" | "other";
+
+/** Qo'ng'iroqlar tarixidagi yozuv (react-native-call-log dan normallashtirilgan) */
+export type CallEntry = {
+  phone: string;
+  /** Telefon kontaktlaridagi nom (bo'lmasa bo'sh) */
+  contact: string;
+  type: CallType;
+  /** ms */
+  timestamp: number;
+  /** soniya */
+  duration: number;
+};
+
+export type CallMatch = CallEntry & { customer?: WithId<Customer> };
+
 export type VoiceScreen = "customer" | "order" | "lot" | "customers" | "orders" | "lots" | "leads";
 
 /** Tool natijasida operatorga ko'rsatiladigan narsa */
 export type VoiceAction =
   | { kind: "customers"; items: WithId<Customer>[] }
   | { kind: "orders"; items: WithId<Order>[] }
+  | { kind: "calls"; items: CallMatch[] }
   | { kind: "customer_draft"; draft: CustomerDraft }
   | { kind: "order_draft"; draft: OrderDraft }
   | { kind: "open"; screen: VoiceScreen; id?: string };
@@ -42,6 +59,8 @@ export interface ToolContext {
   listOrders: (f: { customer_id?: string; lot_id?: string; state?: string }) => Promise<WithId<Order>[]>;
   /** Partiya bo'yicha buyurtma qilingan mahsulotlar soni (db.orders.sum) */
   sumLotOrders: (lotId: string) => Promise<number>;
+  /** Qo'ng'iroqlar tarixi (yangilari birinchi); ruxsat yo'q yoki qurilmada yo'q bo'lsa xato tashlaydi */
+  loadCalls?: () => Promise<CallEntry[]>;
 }
 
 export interface ToolResult {
@@ -80,6 +99,41 @@ export function searchCustomers(customers: WithId<Customer>[], query: string, ma
     if (score > 0) scored.push({ c, score });
   }
   return scored.sort((a, b) => b.score - a.score).slice(0, max).map((s) => s.c);
+}
+
+/**
+ * Qo'ng'iroqlarni filtrlaydi va har biriga shu raqamli mijozni biriktiradi (oxirgi 9 raqam bo'yicha).
+ * query: kamida 3 raqam — raqam ichida qidiriladi; aks holda kontakt nomi yoki mijoz ismi bo'yicha.
+ */
+export function filterCalls(
+  calls: CallEntry[],
+  customers: WithId<Customer>[],
+  opts: { query?: string; type?: string; limit?: number } = {},
+): CallMatch[] {
+  const byPhone = new Map<string, WithId<Customer>>();
+  for (const c of customers) {
+    const k = last9(c.phone);
+    if (k.length === 9 && !byPhone.has(k)) byPhone.set(k, c);
+  }
+  const q = normalizeText(opts.query);
+  const qDigits = digitsOnly(q);
+  const byDigits = qDigits.length >= 3;
+  const tokens = byDigits ? [] : q.split(" ").filter((t) => t.length >= 2);
+  const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 10) || 10, 1), 30);
+
+  const out: CallMatch[] = [];
+  for (const call of [...calls].sort((a, b) => b.timestamp - a.timestamp)) {
+    if (opts.type && call.type !== opts.type) continue;
+    const customer = byPhone.get(last9(call.phone));
+    if (byDigits && !digitsOnly(call.phone).includes(qDigits)) continue;
+    if (tokens.length) {
+      const hay = normalizeText(`${call.contact} ${customer?.name ?? ""}`);
+      if (!tokens.every((t) => hay.includes(t))) continue;
+    }
+    out.push(customer ? { ...call, customer } : call);
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 
 const customerBrief = (c: WithId<Customer>) => ({
@@ -133,6 +187,35 @@ export async function runVoiceTool(
           })),
         },
         action: items.length ? { kind: "orders", items } : undefined,
+      };
+    }
+    case "search_calls": {
+      if (!ctx.loadCalls) return { response: { error: "Qo'ng'iroqlar tarixi bu qurilmada mavjud emas" } };
+      let calls: CallEntry[];
+      try {
+        calls = await ctx.loadCalls();
+      } catch (e: any) {
+        return { response: { error: e?.message ?? "Qo'ng'iroqlar tarixini o'qib bo'lmadi" } };
+      }
+      const items = filterCalls(calls, ctx.customers, {
+        query: text(args.query),
+        type: text(args.type),
+        limit: num(args.limit),
+      });
+      return {
+        response: {
+          count: items.length,
+          calls: items.map((c) => ({
+            phone: c.phone,
+            contact: c.contact,
+            type: c.type,
+            time: new Date(c.timestamp).toISOString(),
+            duration_sec: c.duration,
+            customer_id: c.customer?.id ?? null,
+            customer_name: c.customer?.name ?? null,
+          })),
+        },
+        action: items.length ? { kind: "calls", items } : undefined,
       };
     }
     case "list_lots": {

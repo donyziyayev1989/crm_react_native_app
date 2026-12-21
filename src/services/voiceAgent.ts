@@ -1,5 +1,6 @@
 // Ovozli yordamchi sikli: matn → voice-agent (Gemini) → functionCall → ilovada bajarish → functionResponse → ...
 // Gemini kaliti faqat serverda. Tool'lar src/utils/voice_tools.ts da (o'qish + qoralama, yozish yo'q).
+import { callLogAvailable, loadCalls } from "@/services/callLog";
 import db, { where } from "@/services/database";
 import { supabase } from "@/supabase/client";
 import { runVoiceTool, type ToolContext, type VoiceAction } from "@/utils/voice_tools";
@@ -16,7 +17,7 @@ const MAX_STEPS = 6;
 /** Suhbat tarixi: oxirgi shuncha content (tool chaqiruvlari bilan) */
 const MAX_HISTORY = 24;
 
-export type RefCtx = Omit<ToolContext, "listOrders" | "sumLotOrders">;
+export type RefCtx = Omit<ToolContext, "listOrders" | "sumLotOrders" | "loadCalls">;
 
 const toolContext = (ref: RefCtx): ToolContext => ({
   ...ref,
@@ -28,6 +29,7 @@ const toolContext = (ref: RefCtx): ToolContext => ({
     return db.orders.list(...c) as any;
   },
   sumLotOrders: (lotId) => db.orders.sum("product_count", where("lotId", "==", lotId)),
+  loadCalls: callLogAvailable() ? () => loadCalls() : undefined,
 });
 
 const ERRORS: Record<string, string> = {

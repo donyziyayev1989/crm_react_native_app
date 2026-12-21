@@ -46,6 +46,21 @@ export const VOICE_TOOLS: FunctionDeclaration[] = [
       },
     },
   },
+  {
+    name: "search_calls",
+    description:
+      "Telefondagi qo'ng'iroqlar tarixidan qidiradi (yangilari birinchi). Har birida raqam, kontakt nomi, turi, vaqti va shu raqamli mijoz (bo'lsa). 'Oxirgi qo'ng'iroq', 'kecha qo'ng'iroq qilgan', 'raqami 45 bilan tugaydigan' kabi so'rovlar uchun.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        query: str("Raqamning bir qismi (kamida 3 ta raqam) yoki kontakt/mijoz ismi. Bo'sh: hammasi"),
+        type: str("Qo'ng'iroq turi: incoming — kiruvchi, outgoing — chiquvchi, missed — o'tkazib yuborilgan", {
+          enum: ["incoming", "outgoing", "missed"],
+        }),
+        limit: num("Nechta (standart 10, ko'pi 30). 'Oxirgi qo'ng'iroq' uchun 1"),
+      },
+    },
+  },
   { name: "list_lots", description: "Partiyalar ro'yxati (id, nom, sana, soni), yangilari birinchi." },
   { name: "list_products", description: "Mahsulotlar ro'yxati (id, nom, narx)." },
   {
@@ -111,6 +126,7 @@ export function buildSystemPrompt(today: string): string {
     "- Ma'lumotni faqat tool'lardan ol, hech qachon o'ylab topma. Id'larni faqat tool natijalaridan ishlat.",
     "- Yaratish so'ralsa faqat propose_customer yoki propose_order chaqir — ular bazaga yozmaydi, operator tasdiqlaydi. 'Yaratildi' dema, 'formani tekshirib saqlang' de.",
     "- Buyurtmadan oldin mijozni search_customers bilan, partiya va mahsulotni list_lots/list_products bilan aniqlang. Partiya aytilmasa eng yangisini ol.",
+    "- Qo'ng'iroq qilgan/qo'ng'iroq qilingan raqam aytilsa search_calls bilan top. Raqam mijozga tegishli bo'lsa (customer_id) o'shani ishlat, yo'qsa uni propose_customer yoki propose_order (customer_phone) ga qo'y. Bir nechta mos qo'ng'iroq chiqsa ro'yxatni ko'rsatib, qaysi ekanini so'ra.",
     "- So'z bilan aytilgan sonlarni raqamga aylantir (o'n ikki → 12, bir yarim million → 1500000).",
     "- Bir nechta mos mijoz chiqsa yoki muhim ma'lumot yetishmasa, qisqa savol ber.",
   ].join("\n");

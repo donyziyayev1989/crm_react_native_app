@@ -1,4 +1,4 @@
-import { normalizeText, runVoiceTool, searchCustomers, type ToolContext } from "../voice_tools";
+import { filterCalls, normalizeText, runVoiceTool, searchCustomers, type CallEntry, type ToolContext } from "../voice_tools";
 
 const customers = [
   { id: "c1", name: "Alisher Karimov", phone: "998901234567", region_name: "Toshkent", district_name: "Chilonzor" },
@@ -64,5 +64,46 @@ describe("runVoiceTool", () => {
 
   it("noma'lum tool", async () => {
     expect((await runVoiceTool("drop_table", {}, ctx)).response.error).toBeDefined();
+  });
+});
+
+const calls: CallEntry[] = [
+  { phone: "+998901234567", contact: "", type: "incoming", timestamp: 3000, duration: 40 },
+  { phone: "901112233", contact: "Bobur aka", type: "missed", timestamp: 2000, duration: 0 },
+  { phone: "+998935550011", contact: "Dilnoza opa", type: "outgoing", timestamp: 4000, duration: 12 },
+  { phone: "998977776645", contact: "", type: "incoming", timestamp: 1000, duration: 5 },
+];
+
+describe("filterCalls", () => {
+  it("yangilari birinchi, mijoz biriktiriladi", () => {
+    const r = filterCalls(calls, customers);
+    expect(r.map((c) => c.timestamp)).toEqual([4000, 3000, 2000, 1000]);
+    expect(r[0].customer?.id).toBe("c2");
+    expect(r[1].customer?.id).toBe("c1");
+    expect(r[2].customer).toBeUndefined();
+  });
+  it("oxirgi qo'ng'iroq (limit 1)", () => expect(filterCalls(calls, customers, { limit: 1 })[0].timestamp).toBe(4000));
+  it("tur bo'yicha", () =>
+    expect(filterCalls(calls, customers, { type: "missed" }).map((c) => c.contact)).toEqual(["Bobur aka"]));
+  it("raqam qismi", () =>
+    expect(filterCalls(calls, customers, { query: "66 45" }).map((c) => c.timestamp)).toEqual([1000]));
+  it("kontakt nomi", () =>
+    expect(filterCalls(calls, customers, { query: "bobur" }).map((c) => c.timestamp)).toEqual([2000]));
+  it("mijoz ismi", () =>
+    expect(filterCalls(calls, customers, { query: "alisher" }).map((c) => c.timestamp)).toEqual([3000]));
+});
+
+describe("search_calls tool", () => {
+  it("qurilmada yo'q bo'lsa xato", async () => {
+    expect((await runVoiceTool("search_calls", {}, ctx)).response.error).toBeTruthy();
+  });
+  it("natija + action", async () => {
+    const r = await runVoiceTool("search_calls", { type: "incoming", limit: 1 }, { ...ctx, loadCalls: async () => calls });
+    expect(r.response).toMatchObject({ count: 1, calls: [{ customer_id: "c1", customer_name: "Alisher Karimov" }] });
+    expect(r.action).toMatchObject({ kind: "calls" });
+  });
+  it("ruxsat berilmasa xato matni qaytadi", async () => {
+    const r = await runVoiceTool("search_calls", {}, { ...ctx, loadCalls: async () => { throw new Error("Ruxsat yo'q"); } });
+    expect(r.response.error).toBe("Ruxsat yo'q");
   });
 });

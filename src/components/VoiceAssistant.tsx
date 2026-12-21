@@ -5,8 +5,9 @@ import { Customer, Order, WithId } from "@/interfaces";
 import { useRefData } from "@/providers/ReferenceData";
 import { asr } from "@/services/asr";
 import { askAgent, type GeminiContent } from "@/services/voiceAgent";
-import { formatDate, formatPhone } from "@/utils/format";
-import type { CustomerDraft, OrderDraft, VoiceAction } from "@/utils/voice_tools";
+import { formatDate, formatPhone, formatTime } from "@/utils/format";
+import { digitsOnly } from "@/utils/phone";
+import type { CallType, CustomerDraft, OrderDraft, VoiceAction } from "@/utils/voice_tools";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
@@ -34,7 +35,17 @@ const EXAMPLES = [
   "Alisher degan mijozni top",
   "Oxirgi partiyada nechta qoldi?",
   "Karimovga 10 ta kurka buyurtma yoz",
+  "Oxirgi qo'ng'iroq qilgan raqamni mijoz qil",
 ];
+
+const CALL_ICONS: Record<CallType, React.ComponentProps<typeof MaterialIcons>["name"]> = {
+  incoming: "call-received",
+  outgoing: "call-made",
+  missed: "call-missed",
+  other: "call",
+};
+
+const formatCallTime = (ts: number) => `${formatDate(new Date(ts))} ${formatTime(ts)}`;
 
 const VoiceAssistant = () => {
   const router = useRouter();
@@ -172,6 +183,34 @@ const VoiceAssistant = () => {
                   </Text>
                 </View>
                 <MaterialIcons name="chevron-right" size={18} color="#9ca3af" />
+              </Pressable>
+            ))}
+          </View>
+        );
+      case "calls":
+        return (
+          <View key={i} style={styles.card}>
+            {a.items.map((c, k) => (
+              <Pressable
+                key={`${c.timestamp}-${k}`}
+                style={styles.row}
+                onPress={() =>
+                  c.customer
+                    ? go("customer", c.customer.id)
+                    : setCustomerDraft({ name: c.contact, phone: digitsOnly(c.phone) })
+                }
+              >
+                <MaterialIcons name={CALL_ICONS[c.type]} size={18} color={c.type === "missed" ? "#ef4444" : "#6366f1"} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowTitle}>
+                    {formatPhone(c.phone)}
+                    {c.customer || c.contact ? ` · ${c.customer?.name ?? c.contact}` : ""}
+                  </Text>
+                  <Text style={styles.rowSub}>
+                    {formatCallTime(c.timestamp)} · {c.customer ? "mijoz" : "yangi mijoz qilish"}
+                  </Text>
+                </View>
+                <MaterialIcons name={c.customer ? "chevron-right" : "person-add"} size={18} color="#9ca3af" />
               </Pressable>
             ))}
           </View>
