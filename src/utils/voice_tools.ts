@@ -1,6 +1,6 @@
 // Ovozli yordamchi tool'lari (ilova tomoni, MCP-uslubidagi registry). Deklaratsiyalar serverda:
 // supabase/functions/_shared/voice_tools.ts. Bu fayl sof: ma'lumot va I/O tashqaridan beriladi (testlanadi).
-import type { Customer, District, Order, Product, ProductLot, Region, WithId } from "../interfaces";
+import type { Customer, District, Order, Product, ProductLot, Region, User, WithId } from "../interfaces";
 import { digitsOnly, last9 } from "./phone";
 import { resolvePlace } from "./regions";
 
@@ -58,11 +58,15 @@ export interface ToolContext {
   products: WithId<Product>[];
   lots: WithId<ProductLot>[];
   customersById: Record<string, WithId<Customer>>;
+  /** Xodimlar (mas'ul bo'yicha qidiruv uchun) */
+  users?: WithId<User>[];
   /** Viloyat/tuman nomlarini rasmiy yozuvga keltirish uchun (bo'lmasa nomlar o'zgarmaydi) */
   regions?: WithId<Region>[];
   districts?: WithId<District>[];
   /** Buyurtmalarni olish (db.orders.list) — filtrlar AND */
-  listOrders: (f: { customer_id?: string; lot_id?: string; state?: string }) => Promise<WithId<Order>[]>;
+  listOrders: (f: { customer_id?: string; lot_id?: string; state?: string; user_id?: string }) => Promise<
+    WithId<Order>[]
+  >;
   /** Partiya bo'yicha buyurtma qilingan mahsulotlar soni (db.orders.sum) */
   sumLotOrders: (lotId: string) => Promise<number>;
   /** Qo'ng'iroqlar tarixi (yangilari birinchi); ruxsat yo'q yoki qurilmada yo'q bo'lsa xato tashlaydi */
@@ -142,6 +146,40 @@ export function filterCalls(
   return out;
 }
 
+/** Xodimni ism (yoki email) bo'yicha topadi: aniq to'liq mos > hamma so'zlar mos > bitta so'z boshidan */
+export function findStaff(users: WithId<User>[], name: string): WithId<User>[] {
+  const q = normalizeText(name);
+  if (!q) return [];
+  const tokens = q.split(" ").filter((t) => t.length >= 2);
+  const label = (u: WithId<User>) => normalizeText(`${u.name ?? ""} ${u.email?.split("@")[0] ?? ""}`);
+  const exact = users.filter((u) => normalizeText(u.name) === q);
+  if (exact.length) return exact;
+  const all = users.filter((u) => tokens.length > 0 && tokens.every((t) => label(u).includes(t)));
+  if (all.length) return all;
+  // "Dilshodning", "Azizaga" — qo'shimchali shakl: ism so'zi bilan boshlanadi
+  return users.filter((u) =>
+    normalizeText(u.name)
+      .split(" ")
+      .some((w) => w.length >= 3 && tokens.some((t) => t.startsWith(w))),
+  );
+}
+
+const staffBrief = (u: WithId<User>) => ({ id: u.id, name: u.name, role: u.role ?? "" });
+
+/** staff argumentini bitta xodimga aylantiradi; aks holda modelga tushunarli xato */
+function resolveStaff(ctx: ToolContext, staff: string | undefined): { user?: WithId<User>; error?: Record<string, unknown> } {
+  if (!staff) return {};
+  const users = ctx.users ?? [];
+  const found = findStaff(users, staff);
+  if (found.length === 1) return { user: found[0] };
+  return {
+    error: {
+      error: found.length ? `"${staff}" bo'yicha bir nechta xodim bor` : `"${staff}" ismli xodim topilmadi`,
+      staff: (found.length ? found : users).map(staffBrief),
+    },
+  };
+}
+
 const customerBrief = (c: WithId<Customer>) => ({
   id: c.id,
   name: c.name,
@@ -177,15 +215,32 @@ export async function runVoiceTool(
 ): Promise<ToolResult> {
   switch (name) {
     case "search_customers": {
-      const items = searchCustomers(ctx.customers, String(args.query ?? ""));
+      const query = text(args.query);
+      const st = resolveStaff(ctx, text(args.staff));
+      if (st.error) return { response: st.error };
+      if (!query && !st.user) return { response: { error: "query yoki staff kerak" } };
+      const pool = st.user ? ctx.customers.filter((c) => c.user_id === st.user!.id) : ctx.customers;
+      const items = query ? searchCustomers(pool, query, st.user ? 30 : 10) : pool.slice(0, 30);
       return {
-        response: { count: items.length, customers: items.map(customerBrief) },
+        response: {
+          count: items.length,
+          ...(st.user ? { staff: st.user.name, staff_total: pool.length } : {}),
+          customers: items.map(customerBrief),
+        },
         action: items.length ? { kind: "customers", items } : undefined,
       };
     }
     case "search_orders": {
-      const f = { customer_id: text(args.customer_id), lot_id: text(args.lot_id), state: text(args.state) };
-      if (!f.customer_id && !f.lot_id && !f.state) return { response: { error: "Kamida bitta filtr kerak" } };
+      const st = resolveStaff(ctx, text(args.staff));
+      if (st.error) return { response: st.error };
+      const f = {
+        customer_id: text(args.customer_id),
+        lot_id: text(args.lot_id),
+        state: text(args.state),
+        user_id: st.user?.id,
+      };
+      if (!f.customer_id && !f.lot_id && !f.state && !f.user_id) return { response: { error: "Kamida bitta filtr kerak" } };
+      const staffName = (id: string) => ctx.users?.find((u) => u.id === id)?.name ?? "";
       const all = await ctx.listOrders(f);
       const items = [...all].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 20);
       const lotName = (id: string) => ctx.lots.find((l) => l.id === id)?.name ?? "";
@@ -202,6 +257,7 @@ export async function runVoiceTool(
             count: o.product_count,
             price: o.product_price,
             state: o.state,
+            staff: staffName(o.user_id),
           })),
         },
         action: items.length ? { kind: "orders", items } : undefined,
@@ -236,6 +292,8 @@ export async function runVoiceTool(
         action: items.length ? { kind: "calls", items } : undefined,
       };
     }
+    case "list_staff":
+      return { response: { staff: (ctx.users ?? []).map(staffBrief) } };
     case "list_lots": {
       const lots = [...ctx.lots].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 30);
       return {

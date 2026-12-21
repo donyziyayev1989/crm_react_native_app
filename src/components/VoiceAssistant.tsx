@@ -36,6 +36,7 @@ const EXAMPLES = [
   "Oxirgi partiyada nechta qoldi?",
   "Karimovga 10 ta kurka buyurtma yoz",
   "Oxirgi qo'ng'iroq qilgan raqamni mijoz qil",
+  "Dilshod kiritgan yangi buyurtmalar",
 ];
 
 const CALL_ICONS: Record<CallType, React.ComponentProps<typeof MaterialIcons>["name"]> = {
@@ -83,6 +84,7 @@ const VoiceAssistant = () => {
         products: ref.products,
         lots: ref.lots,
         customersById: ref.customersById,
+        users: ref.users,
         regions: ref.regions,
         districts: ref.districts,
       });

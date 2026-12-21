@@ -1,3 +1,4 @@
+import ApiKeySettings from "@/components/ApiKeySettings";
 import Card from "@/components/Card";
 import {
   AppUser,
@@ -111,6 +112,11 @@ export default function Profile() {
             <Text style={styles.logoutBtnText}>Tizimdan chiqish</Text>
           </Pressable>
         </Card>
+      ) : null}
+      {user ? (
+        <View style={{ marginTop: 16 }}>
+          <ApiKeySettings />
+        </View>
       ) : (
         <Card>
           <View style={styles.loginContent}>

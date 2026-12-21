@@ -16,7 +16,20 @@ const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE
   auth: { persistSession: false, autoRefreshToken: false },
 });
 const apiKey = Deno.env.get("GEMINI_API_KEY");
-const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
+// Limit tugasa (429) yoki model topilmasa/vaqtincha ishlamasa (404/5xx) keyingisiga o'tiladi.
+// Har bir modelning limiti alohida. GEMINI_MODELS="a,b,c" (yoki eski GEMINI_MODEL — bitta).
+const models = (Deno.env.get("GEMINI_MODELS") ?? Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite,gemini-3.5-flash")
+  .split(",")
+  .map((m) => m.trim())
+  .filter(Boolean);
+const model = models[0];
+const shouldFallback = (status: number) => status === 429 || status === 404 || status >= 500;
+
+async function ownKey(userId: string): Promise<string | null> {
+  const { data } = await admin.schema("crm").from("user_api_keys").select("gemini_key").eq("user_id", userId).maybeSingle();
+  return data?.gemini_key ?? null;
+}
+const maskKey = (k: string) => `${k.slice(0, 4)}…${k.slice(-4)}`;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -35,36 +48,74 @@ Deno.serve(async (req) => {
     return json({ error: "forbidden" }, 403);
   }
 
-  let body: { contents?: unknown };
+  let body: { contents?: unknown; action?: string; key?: unknown };
   try {
     body = await req.json();
   } catch {
     return json({ error: "bad_request" }, 400);
   }
+  const userId = userData.user.id;
+
+  // ─── Shaxsiy kalit boshqaruvi ───────────────────────────────────────────
+  if (body.action === "key_status") {
+    const own = await ownKey(userId);
+    return json({ masked: own ? maskKey(own) : null, shared: !!apiKey });
+  }
+  if (body.action === "clear_key") {
+    const { error } = await admin.schema("crm").from("user_api_keys").delete().eq("user_id", userId);
+    return error ? json({ error: "save_failed" }, 500) : json({ masked: null });
+  }
+  if (body.action === "set_key") {
+    const key = typeof body.key === "string" ? body.key.trim() : "";
+    if (!/^[A-Za-z0-9_\-]{20,100}$/.test(key)) return json({ error: "invalid_key" }, 400);
+    const test = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}`, {
+      headers: { "x-goog-api-key": key },
+    });
+    if (!test.ok) {
+      console.error("Key test:", test.status, await test.text());
+      return json({ error: test.status === 429 ? "rate_limited" : "invalid_key" }, 400);
+    }
+    const { error } = await admin
+      .schema("crm")
+      .from("user_api_keys")
+      .upsert({ user_id: userId, gemini_key: key, updated_at: new Date().toISOString() });
+    return error ? json({ error: "save_failed" }, 500) : json({ masked: maskKey(key) });
+  }
+
   if (!isValidContents(body.contents) || JSON.stringify(body.contents).length > 60_000) {
     return json({ error: "bad_request" }, 400);
   }
-  if (!apiKey) return json({ error: "gemini_not_configured" }, 500);
+  const own = await ownKey(userId);
+  const key = own ?? apiKey;
+  if (!key) return json({ error: "gemini_not_configured" }, 500);
 
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Tashkent" });
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-    {
+  const payload = JSON.stringify({
+    systemInstruction: { parts: [{ text: buildSystemPrompt(today) }] },
+    contents: body.contents,
+    tools: [{ functionDeclarations: VOICE_TOOLS }],
+    generationConfig: { temperature: 0.2 },
+  });
+  let res: Response | null = null;
+  for (const m of models) {
+    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: buildSystemPrompt(today) }] },
-        contents: body.contents,
-        tools: [{ functionDeclarations: VOICE_TOOLS }],
-        generationConfig: { temperature: 0.2 },
-      }),
-    },
-  );
-  if (!res.ok) {
-    console.error("Gemini error:", res.status, await res.text());
-    return json({ error: res.status === 429 ? "rate_limited" : "gemini_failed" }, 502);
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: payload,
+    });
+    if (res.ok) break;
+    console.error(`Gemini error (${m}):`, res.status, await res.text());
+    if (!shouldFallback(res.status)) break;
   }
-  const data = await res.json();
+  if (!res!.ok) {
+    const status = res!.status;
+    if (status === 429) return json({ error: own ? "own_rate_limited" : "rate_limited" }, 502);
+    if (own && (status === 400 || status === 401 || status === 403)) {
+      return json({ error: "own_key_invalid" }, 502);
+    }
+    return json({ error: "gemini_failed" }, 502);
+  }
+  const data = await res!.json();
   const content = data?.candidates?.[0]?.content;
   if (!content?.parts) return json({ error: "empty_response" }, 502);
   return json({ content });

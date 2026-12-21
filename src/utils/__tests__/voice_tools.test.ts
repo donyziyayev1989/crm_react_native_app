@@ -1,4 +1,4 @@
-import { filterCalls, normalizeText, runVoiceTool, searchCustomers, type CallEntry, type ToolContext } from "../voice_tools";
+import { filterCalls, findStaff, normalizeText, runVoiceTool, searchCustomers, type CallEntry, type ToolContext } from "../voice_tools";
 
 const customers = [
   { id: "c1", name: "Alisher Karimov", phone: "998901234567", region_name: "Toshkent", district_name: "Chilonzor" },
@@ -126,5 +126,55 @@ describe("propose_* joy nomlari", () => {
   it("topilmasa warning", async () => {
     const res = await runVoiceTool("propose_customer", { name: "Ali", region_name: "Marsdaryo" }, placeCtx);
     expect(String(res.response.warning)).toContain("Marsdaryo");
+  });
+});
+
+describe("mas'ul xodim bo'yicha", () => {
+  const users = [
+    { id: "u1", name: "Dilshod Rahimov", email: "dilshod@kurka.uz", role: "operator" },
+    { id: "u2", name: "Aziza", email: "aziza@kurka.uz", role: "admin" },
+    { id: "u3", name: "Dilshod Karimov", email: "dk@kurka.uz", role: "operator" },
+  ];
+  const staffCustomers = customers.map((c, i) => ({ ...c, user_id: ["u1", "u2", "u1"][i] }));
+  const sctx: ToolContext = { ...ctx, users, customers: staffCustomers };
+
+  it("findStaff: to'liq ism, qism, qo'shimcha", () => {
+    expect(findStaff(users, "Dilshod Rahimov").map((u) => u.id)).toEqual(["u1"]);
+    expect(findStaff(users, "dilshod").map((u) => u.id)).toEqual(["u1", "u3"]);
+    expect(findStaff(users, "Azizaning").map((u) => u.id)).toEqual(["u2"]);
+    expect(findStaff(users, "Rahimov").map((u) => u.id)).toEqual(["u1"]);
+  });
+  it("search_customers: staff bo'yicha", async () => {
+    const r = await runVoiceTool("search_customers", { staff: "Rahimov" }, sctx);
+    expect(r.response).toMatchObject({ staff: "Dilshod Rahimov", staff_total: 2 });
+    expect((r.response.customers as any[]).map((c) => c.id)).toEqual(["c1", "c3"]);
+  });
+  it("search_customers: staff + query", async () => {
+    const r = await runVoiceTool("search_customers", { staff: "Dilshod Rahimov", query: "Qodirov" }, sctx);
+    expect((r.response.customers as any[]).map((c) => c.id)).toEqual(["c3"]);
+  });
+  it("noaniq xodim → ro'yxat bilan xato", async () => {
+    const r = await runVoiceTool("search_orders", { staff: "Dilshod" }, sctx);
+    expect(String(r.response.error)).toContain("bir nechta");
+    expect((r.response.staff as any[]).map((u) => u.id)).toEqual(["u1", "u3"]);
+  });
+  it("topilmagan xodim → barcha xodimlar", async () => {
+    const r = await runVoiceTool("search_orders", { staff: "Bekzod" }, sctx);
+    expect((r.response.staff as any[]).length).toBe(3);
+  });
+  it("search_orders: user_id filtrga uzatiladi, javobda mas'ul", async () => {
+    let got: any;
+    const r = await runVoiceTool("search_orders", { staff: "Aziza" }, {
+      ...sctx,
+      listOrders: async (f) => {
+        got = f;
+        return [{ id: "o1", date: "2026-12-01", customer_id: "c2", lotId: "l1", product_id: "p1", product_count: 3, product_price: 1, state: "new", user_id: "u2" } as any];
+      },
+    });
+    expect(got.user_id).toBe("u2");
+    expect((r.response.orders as any[])[0].staff).toBe("Aziza");
+  });
+  it("list_staff", async () => {
+    expect(((await runVoiceTool("list_staff", {}, sctx)).response.staff as any[]).length).toBe(3);
   });
 });

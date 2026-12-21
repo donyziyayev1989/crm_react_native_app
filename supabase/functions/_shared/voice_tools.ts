@@ -25,11 +25,14 @@ const num = (description: string): Schema => ({ type: "NUMBER", description });
 export const VOICE_TOOLS: FunctionDeclaration[] = [
   {
     name: "search_customers",
-    description: "Mijozlarni ism, telefon (raqamning bir qismi ham bo'ladi), viloyat yoki tuman bo'yicha qidiradi. Eng ko'pi 10 ta.",
+    description:
+      "Mijozlarni ism, telefon (raqamning bir qismi ham bo'ladi), viloyat, tuman yoki mas'ul xodim bo'yicha qidiradi. Kamida bittasini bering. Eng ko'pi 10 ta (staff bilan 30 ta).",
     parameters: {
       type: "OBJECT",
-      properties: { query: str("Qidiruv matni: ism, telefon raqami yoki joy nomi") },
-      required: ["query"],
+      properties: {
+        query: str("Qidiruv matni: ism, telefon raqami yoki joy nomi"),
+        staff: str("Mas'ul xodim ismi (mijozni kiritgan xodim)"),
+      },
     },
   },
   {
@@ -38,6 +41,7 @@ export const VOICE_TOOLS: FunctionDeclaration[] = [
     parameters: {
       type: "OBJECT",
       properties: {
+        staff: str("Mas'ul xodim ismi (buyurtmani kiritgan xodim)"),
         customer_id: str("Mijoz id (avval search_customers bilan toping)"),
         lot_id: str("Partiya id (list_lots dan)"),
         state: str("Holat: new — yangi, done — yetkazilgan, cancel — bekor, reschedule — ko'chirilgan", {
@@ -61,6 +65,7 @@ export const VOICE_TOOLS: FunctionDeclaration[] = [
       },
     },
   },
+  { name: "list_staff", description: "Xodimlar ro'yxati (id, ism, rol) — mas'ul xodimni aniqlash uchun." },
   { name: "list_lots", description: "Partiyalar ro'yxati (id, nom, sana, soni), yangilari birinchi." },
   { name: "list_products", description: "Mahsulotlar ro'yxati (id, nom, narx)." },
   {
@@ -130,6 +135,7 @@ export function buildSystemPrompt(today: string): string {
     "- Buyurtmadan oldin mijozni search_customers bilan, partiya va mahsulotni list_lots/list_products bilan aniqlang. Partiya aytilmasa eng yangisini ol.",
     "- Qo'ng'iroq qilgan/qo'ng'iroq qilingan raqam aytilsa search_calls bilan top. Raqam mijozga tegishli bo'lsa (customer_id) o'shani ishlat, yo'qsa uni propose_customer yoki propose_order (customer_phone) ga qo'y. Bir nechta mos qo'ng'iroq chiqsa ro'yxatni ko'rsatib, qaysi ekanini so'ra.",
     "- Yangi mijoz uchun viloyat va tumanni region_name/district_name ga qo'y (faqat nomi, 'viloyati'/'tumani' so'zisiz ham bo'ladi). Natijada warning kelsa, operatorga qaysi joy topilmaganini aytib, aniqlashtir.",
+    "- Mas'ul xodim (kim kiritgan, kimning mijozi/buyurtmasi) so'ralsa staff ga xodim ismini ber. Natijada xato kelsa (bir nechta yoki topilmadi), xodimlar ro'yxatini ko'rsatib, aniqlashtir.",
     "- So'z bilan aytilgan sonlarni raqamga aylantir (o'n ikki → 12, bir yarim million → 1500000).",
     "- Bir nechta mos mijoz chiqsa yoki muhim ma'lumot yetishmasa, qisqa savol ber.",
   ].join("\n");

@@ -26,6 +26,7 @@ const toolContext = (ref: RefCtx): ToolContext => ({
     if (f.customer_id) c.push(where("customer_id", "==", f.customer_id));
     if (f.lot_id) c.push(where("lotId", "==", f.lot_id));
     if (f.state) c.push(where("state", "==", f.state));
+    if (f.user_id) c.push(where("user_id", "==", f.user_id));
     return db.orders.list(...c) as any;
   },
   sumLotOrders: (lotId) => db.orders.sum("product_count", where("lotId", "==", lotId)),
@@ -40,10 +41,14 @@ const ERRORS: Record<string, string> = {
   gemini_failed: "Gemini xatosi (server loglarini tekshiring)",
   empty_response: "Gemini bo'sh javob qaytardi",
   bad_request: "So'rov noto'g'ri",
+  own_rate_limited: "Shaxsiy API kalitingiz limiti tugadi, birozdan keyin urinib ko'ring",
+  own_key_invalid: "Shaxsiy API kalitingiz ishlamayapti — Profil sahifasida yangilang yoki o'chiring",
+  invalid_key: "API kalit noto'g'ri yoki ishlamayapti",
+  save_failed: "Kalitni saqlab bo'lmadi",
 };
 
-async function callModel(contents: GeminiContent[]): Promise<GeminiContent> {
-  const { data, error } = await supabase.functions.invoke("voice-agent", { body: { contents } });
+async function invokeAgent(body: Record<string, unknown>): Promise<any> {
+  const { data, error } = await supabase.functions.invoke("voice-agent", { body });
   if (error) {
     let code = "";
     try {
@@ -57,8 +62,20 @@ async function callModel(contents: GeminiContent[]): Promise<GeminiContent> {
           : "Yordamchi bilan bog'lanib bo'lmadi (internetni tekshiring)"),
     );
   }
+  return data;
+}
+
+async function callModel(contents: GeminiContent[]): Promise<GeminiContent> {
+  const data = await invokeAgent({ contents });
   return { role: "model", parts: data.content.parts ?? [] };
 }
+
+/** Shaxsiy Gemini kaliti holati: masked — saqlangan kalit (maskalangan) yoki null; shared — umumiy kalit bormi */
+export const getApiKeyStatus = (): Promise<{ masked: string | null; shared: boolean }> =>
+  invokeAgent({ action: "key_status" });
+/** Kalitni server tekshiradi va saqlaydi; noto'g'ri bo'lsa xato */
+export const saveApiKey = (key: string): Promise<{ masked: string }> => invokeAgent({ action: "set_key", key });
+export const clearApiKey = (): Promise<{ masked: null }> => invokeAgent({ action: "clear_key" });
 
 export interface AgentTurn {
   reply: string;
