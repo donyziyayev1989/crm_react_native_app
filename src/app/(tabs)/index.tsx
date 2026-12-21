@@ -11,8 +11,8 @@ export default function Index() {
         options={{
           title: "Bosh sahifa",
           headerTitleAlign: "center",
-          headerLeft: () => <FeedingBell />,
-          headerRight: () => (
+          headerRight: () => <FeedingBell />,
+          headerLeft: () => (
             <Link href="/profile" asChild>
               <Pressable className="p-3">
                 <MaterialIcons

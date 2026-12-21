@@ -30,8 +30,18 @@ Webhook'ni ro'yxatdan o'tkazish (cutover paytida):
 ```
 curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
   -d "url=https://<project-ref>.supabase.co/functions/v1/telegram-webhook" \
-  -d "secret_token=$TELEGRAM_WEBHOOK_SECRET"
+  -d "secret_token=$TELEGRAM_WEBHOOK_SECRET" \
+  -d 'allowed_updates=["message","callback_query","widget_query"]'
 ```
+
+### HTML widgetlar (Bot API 10.4)
+
+Bot `sendWidget` orqali uchta widget yuboradi (`_shared/widgets.ts`): mahsulot + soni tanlash (stepper,
+`o:<productId>:<count>` so'rovi), FAQ akkordeon (`f:<faqId>`, javob `answerWidgetQuery` bilan) va buyurtma
+xulosasi kartasi. So'rovlar `update.widget_query` sifatida keladi, shuning uchun `allowed_updates` da
+`widget_query` bo'lishi shart. Telefon, ism va lokatsiya oddiy xabar/klaviatura bilan olinadi (widgetda
+input va tarmoq yo'q). `sendWidget` xato bersa (masalan HTML zlib bilan 4 KB dan oshsa) bot avtomatik eski
+klaviatura oqimiga qaytadi.
 
 ## Testlar
 
@@ -102,3 +112,4 @@ insert into crm.private_config (key, value) values
   ('feeding_function_url', 'https://<project-ref>.supabase.co/functions/v1/feeding-reminders')
 on conflict (key) do update set value = excluded.value;
 ```
+

@@ -132,3 +132,17 @@ export const findCustomerMatches = (
     return phonesMatch(c.phone, qDigits) || digitsOnly(c.phone).includes(qDigits);
   });
 };
+
+/** Murojaatlar ro'yxati filtri */
+export type LeadFilter = "new" | "confirmed" | "rejected" | "all";
+
+export const LEAD_FILTERS: { key: LeadFilter; label: string }[] = [
+  { key: "new", label: "Yangi" },
+  { key: "confirmed", label: "Tasdiqlangan" },
+  { key: "rejected", label: "Bekor qilingan" },
+  { key: "all", label: "Hammasi" },
+];
+
+/** "Yangi" — hali ishlanmagan (new/pending), qolganlari — shu holatdagilar, "Hammasi" — barchasi */
+export const matchesLeadFilter = (lead: Pick<Lead, "state">, filter: LeadFilter): boolean =>
+  filter === "all" ? true : filter === "new" ? canConfirmLead(lead) : lead.state === filter;

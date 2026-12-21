@@ -17,13 +17,36 @@ test("viloyat nomlari normallashadi", () => {
 
 test("tuman nomidan 'tumani' olib tashlanadi", () => {
   assert.equal(normalizeAddress({ state: "Andijon viloyati", county: "Asaka tumani" }).district, "Asaka");
-  // asl index.js bilan bir xil: UNKNOWN_DISTRICT dan ' tuman' qirqiladi
-  assert.equal(normalizeAddress({}).district, "Noma'lum");
+  assert.equal(normalizeAddress({}).district, "Noma'lum tuman");
   assert.equal(normalizeAddress({}).region, "Noma'lum viloyat");
+});
+
+test("haqiqiy Nominatim (uz) javoblari", () => {
+  assert.deepEqual(
+    normalizeAddress({ district: "Yunusobod Tumani", city: "Qashqar mahalla", country_code: "uz" }),
+    { region: "Toshkent shahri", district: "Yunusobod" },
+  );
+  assert.deepEqual(
+    normalizeAddress({ city: "Fargʻona shahri", state: "Farg'ona Viloyati", "ISO3166-2-lvl4": "UZ-FA" }),
+    { region: "Farg'ona", district: "Farg'ona shahri" },
+  );
+  assert.deepEqual(
+    normalizeAddress({ village: "O'zartepa", county: "Ohangaron Tumani", state: "Toshkent viloyati", "ISO3166-2-lvl4": "UZ-TO" }),
+    { region: "Toshkent viloyati", district: "Ohangaron" },
+  );
+  assert.equal(normalizeAddress({ state: "Qoraqalpogʻiston Respublikasi", county: "Nukus shahri hokimiyati" }).region, "Qoraqalpog'iston Respublikasi");
+  assert.equal(normalizeAddress({ state: "Qoraqalpogʻiston Respublikasi", county: "Nukus shahri hokimiyati" }).district, "Nukus shahri");
+});
+
+test("Nominatim 403 bo'lsa oflayn eng yaqin tuman", async () => {
+  const blocked = () => Promise.resolve({ ok: false, status: 403 });
+  assert.deepEqual(await getAddressDetails(37.239568, 67.321341, blocked), { region: "Surxondaryo", district: "Termiz" });
+  assert.deepEqual(await getAddressDetails(40.424976, 71.110678, blocked), { region: "Farg'ona", district: "Bag'dod" });
 });
 
 test("getAddressDetails xatoda 'Noma'lum' qaytaradi", async () => {
   const bad = () => Promise.reject(new Error("net"));
+  // O'zbekistondan tashqari nuqta: oflayn ham topmaydi
   assert.deepEqual(await getAddressDetails(1, 2, bad), {
     region: "Noma'lum viloyat",
     district: "Noma'lum tuman",

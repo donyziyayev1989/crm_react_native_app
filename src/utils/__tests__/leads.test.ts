@@ -1,4 +1,5 @@
 import {
+  matchesLeadFilter,
   buildConfirmArgs,
   confirmErrorMessage,
   findCustomerMatches,
@@ -197,4 +198,14 @@ describe("confirmErrorMessage", () => {
     expect(confirmErrorMessage(new Error("network"))).toBe("Tasdiqlashda xatolik yuz berdi");
     expect(confirmErrorMessage(null)).toBe("Tasdiqlashda xatolik yuz berdi");
   });
+});
+
+describe("matchesLeadFilter", () => {
+  const states = ["new", "pending", "confirmed", "rejected"] as const;
+  const pick = (f: "new" | "confirmed" | "rejected" | "all") =>
+    states.filter((state) => matchesLeadFilter({ state }, f));
+  it("Yangi: new va pending", () => expect(pick("new")).toEqual(["new", "pending"]));
+  it("Tasdiqlangan: confirmed", () => expect(pick("confirmed")).toEqual(["confirmed"]));
+  it("Bekor qilingan: rejected", () => expect(pick("rejected")).toEqual(["rejected"]));
+  it("Hammasi: barchasi", () => expect(pick("all")).toEqual([...states]));
 });

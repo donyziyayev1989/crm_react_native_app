@@ -8,7 +8,7 @@ import {
   BTN_FAQ,
   BTN_ORDER,
   buildFaqAnswer,
-  buildFaqList,
+  buildFaqMessages,
   CONTACT_KEYBOARD,
   CONTACT_PROMPT,
   type Faq,
@@ -22,6 +22,26 @@ import {
   WELCOME_TEXT,
 } from "./menu.ts";
 import type { AddressDetails } from "./geo.ts";
+import {
+  buildLeadSummaryWidget,
+  buildOrderWidget,
+  fitsWidgetLimit,
+  MAX_DATA_BYTES,
+  parseWidgetQuery,
+  truncateBytes,
+  type WidgetPayload,
+} from "./widgets.ts";
+import {
+  buildProductCard,
+  buildProductChosen,
+  buildProductPicker,
+  countPrompt,
+  formatPrice,
+  MAX_QTY,
+  parsePickerCallback,
+  type PickerProduct,
+  productPhotoUrl,
+} from "./picker.ts";
 
 /** supabase-js `client.schema("crm")` ga mos minimal tur (testlarda ham shu beriladi). */
 // deno-lint-ignore no-explicit-any
@@ -34,6 +54,27 @@ export interface BotDeps {
   sendMessage: (chatId: number | string, text: string, extra?: Record<string, unknown>) => Promise<void>;
   answerCallbackQuery: (id: string, text?: string) => Promise<void>;
   geocode: (lat: number, lng: number) => Promise<AddressDetails>;
+  /**
+   * HTML widgetlar (Bot API 10.4). Berilmasa yoki null qaytarsa, bot eski klaviatura oqimida ishlaydi.
+   * Qaytaradi: yuborilgan xabar message_id yoki null.
+   */
+  sendWidget?: (chatId: number | string, widget: WidgetPayload, extra?: Record<string, unknown>) => Promise<number | null>;
+  answerWidgetQuery?: (id: string, data?: string) => Promise<void>;
+  editMessageWidgetData?: (chatId: number | string, messageId: number, chatData: string) => Promise<void>;
+  /** Berilsa, buyurtma inline tugmali interaktiv tanlovchi bilan olinadi (widget bo'lmaganda). */
+  editMessageText?: (
+    chatId: number | string,
+    messageId: number,
+    text: string,
+    extra?: Record<string, unknown>,
+  ) => Promise<void>;
+  /**
+   * Rasm + izoh + tugmalar (sendPhoto). Berilsa, mahsulotlar har biri alohida karta bo'lib yuboriladi
+   * (rasm, nomi va narxi, "Tanlash" tugmasi). Muvaffaqiyatsiz bo'lsa false.
+   */
+  sendPhoto?: (chatId: number | string, photo: string, caption: string, extra?: Record<string, unknown>) => Promise<boolean>;
+  /** Saytdagi nisbiy rasm yo'llari (`/images/..`) uchun asos. Default: https://kurka.uz */
+  siteUrl?: string;
   /** Majburiy: sozlanmagan bo'lsa barcha so'rovlar 401 bilan rad etiladi. */
   webhookSecret: string | undefined;
   now?: () => number;
@@ -48,6 +89,152 @@ export function createHandler(deps: BotDeps) {
   const { crm, pub, sendMessage, answerCallbackQuery, geocode } = deps;
   const now = deps.now ?? Date.now;
   const log = deps.log ?? console.error;
+
+  /** Widget yuborishga urinadi; imkon bo'lmasa null (chaqiruvchi eski oqimga o'tadi). */
+  async function trySendWidget(chatId: number, w: WidgetPayload, extra?: Record<string, unknown>) {
+    if (!deps.sendWidget || !fitsWidgetLimit(w)) return null;
+    try {
+      return await deps.sendWidget(chatId, w, extra);
+    } catch (err) {
+      log("sendWidget error:", (err as Error).message);
+      return null;
+    }
+  }
+
+  /** Har mahsulot uchun karta: rasm (bo'lsa) + nomi va narxi + "Tanlash" tugmasi. */
+  // deno-lint-ignore no-explicit-any
+  async function sendProductCards(chatId: number, products: any[]) {
+    const site = deps.siteUrl ?? "https://kurka.uz";
+    for (const p of products) {
+      const card = buildProductCard(p);
+      const url = productPhotoUrl(p.images, site);
+      const ok = url ? await deps.sendPhoto!(chatId, url, card.text, card.extra).catch(() => false) : false;
+      if (!ok) await sendMessage(chatId, card.text, card.extra);
+    }
+    await sendMessage(chatId, "Kerakli mahsulot ostidagi <b>✅ Tanlash</b> tugmasini bosing.", {
+      parse_mode: "HTML",
+      reply_markup: { inline_keyboard: [[{ text: "❌ Bekor qilish", callback_data: "ox" }]] },
+    });
+  }
+
+  async function fetchProducts() {
+    const { data, error } = await pub
+      .from("products")
+      .select("id, price, images, name:name->>uz")
+      .eq("published", true)
+      .order("sort_order", { ascending: true })
+      .order("name->>uz", { ascending: true });
+    if (error) throw error;
+    return (data ?? []) as { id: string; price: number | null; name: string; images?: unknown }[];
+  }
+
+  async function fetchProduct(id: string): Promise<PickerProduct | null> {
+    const { data, error } = await pub
+      .from("products")
+      .select("id, price, name:name->>uz")
+      .eq("published", true)
+      .eq("id", id)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? { id: data.id, name: data.name, price: data.price ?? null } : null;
+  }
+
+  /** Inline tanlovchi tugmalari (op/oq/on/ok/ob/ox). true = qayta ishlandi. */
+  // deno-lint-ignore no-explicit-any
+  async function handlePickerCallback(cb: any): Promise<boolean> {
+    const action = parsePickerCallback(cb.data ?? "");
+    if (!action) return false;
+    const chatId = cb.message.chat.id;
+    const chatKey = String(chatId);
+    const messageId: number = cb.message.message_id;
+    // Rasmli karta (photo) yoki tahrir imkoni yo'q bo'lsa xabar o'zgartirilmaydi.
+    const canEdit = !!deps.editMessageText && !cb.message.photo;
+    const edit = async (v: { text: string; extra: Record<string, unknown> }) => {
+      if (canEdit) await deps.editMessageText!(chatId, messageId, v.text, v.extra);
+    };
+    const { data: s } = await getSession(chatKey);
+
+    if (s.step !== "request_product") {
+      await answerCallbackQuery(cb.id, "Bu forma eskirgan. Qaytadan 🛍 Buyurtma qilish ni bosing.");
+      return true;
+    }
+
+    if (action.kind === "cancel") {
+      await setSession(chatKey, { step: "start" });
+      if (canEdit) await edit({ text: "❌ Buyurtma bekor qilindi.", extra: {} });
+      else await sendMessage(chatId, "❌ Buyurtma bekor qilindi.");
+      await answerCallbackQuery(cb.id);
+      await sendMessage(chatId, "Asosiy menyu:", MAIN_MENU);
+      return true;
+    }
+
+    const product = await fetchProduct(action.productId);
+    if (!product) {
+      await answerCallbackQuery(cb.id, "Bu mahsulot endi mavjud emas.");
+      await edit(buildProductPicker(await fetchProducts()));
+      return true;
+    }
+    await setSession(chatKey, {
+      ...s,
+      step: "request_count",
+      product_id: product.id,
+      product_name: product.name,
+      product_price: product.price,
+    });
+    await answerCallbackQuery(cb.id, product.name);
+    if (canEdit) await edit(buildProductChosen(product));
+    else await sendMessage(chatId, buildProductChosen(product).text, buildProductChosen(product).extra);
+    await sendMessage(chatId, countPrompt(product.name), REMOVE_KEYBOARD);
+    return true;
+  }
+
+  // deno-lint-ignore no-explicit-any
+  async function handleWidgetQuery(q: any) {
+    const answer = deps.answerWidgetQuery ?? (async () => {});
+    const action = parseWidgetQuery(q.data);
+
+    if (action.kind === "faq") {
+      const faq = (await getCachedFaqs()).find((f) => f.id === action.faqId);
+      await answer(q.id, truncateBytes(faq?.answer?.trim() || "Kechirasiz, bu savolga javob topilmadi.", MAX_DATA_BYTES));
+      return;
+    }
+
+    if (action.kind === "order") {
+      const chatId = q.chat?.id;
+      if (chatId == null) return answer(q.id, "Bu yerda buyurtma berib bo'lmaydi.");
+      const chatKey = String(chatId);
+      const { data: s } = await getSession(chatKey);
+      const stale = s.step !== "request_product" ||
+        (s.widget_message_id != null && s.widget_message_id !== q.message_id);
+      if (stale) return answer(q.id, "Bu forma eskirgan. Qaytadan 🛍 Buyurtma qilish ni bosing.");
+
+      const { data: product, error } = await pub
+        .from("products")
+        .select("id, price, name:name->>uz")
+        .eq("published", true)
+        .eq("id", action.productId)
+        .maybeSingle();
+      if (error) throw error;
+      if (!product) return answer(q.id, "Bu mahsulot endi mavjud emas.");
+
+      await setSession(chatKey, {
+        ...s,
+        step: "request_count",
+        product_id: product.id,
+        product_name: product.name,
+        product_price: (product.price ?? null) as number | null,
+      });
+      await answer(q.id, "ok");
+      if (q.message_id != null && deps.editMessageWidgetData) {
+        const done = { name: truncateBytes(String(product.name), 300), price: product.price ?? null };
+        await deps.editMessageWidgetData(chatId, q.message_id, JSON.stringify({ done }));
+      }
+      await sendMessage(chatId, countPrompt(product.name), REMOVE_KEYBOARD);
+      return;
+    }
+
+    await answer(q.id);
+  }
 
   let faqCache: Faq[] | null = null;
   let lastFaqUpdate = 0;
@@ -92,11 +279,19 @@ export function createHandler(deps: BotDeps) {
 
   // deno-lint-ignore no-explicit-any
   async function handleUpdate(update: any) {
+    // 0. HTML widget so'rovi (Bot API 10.4)
+    if (update?.widget_query) {
+      await handleWidgetQuery(update.widget_query);
+      return;
+    }
+
     // 1. Callback query (FAQ)
     if (update?.callback_query) {
       const cb = update.callback_query;
       const chatId = cb.message.chat.id;
       const data: string = cb.data ?? "";
+
+      if (await handlePickerCallback(cb)) return;
 
       if (data.startsWith("faq_")) {
         const faqId = data.replace("faq_", "");
@@ -163,8 +358,13 @@ export function createHandler(deps: BotDeps) {
       if (faqs.length === 0) {
         await sendMessage(chatId, "Hozircha savollar yo'q.", MAIN_MENU);
       } else {
-        const { text: msg, extra } = buildFaqList(faqs);
-        await sendMessage(chatId, msg, extra);
+        const parts = buildFaqMessages(faqs);
+        for (const [i, part] of parts.entries()) {
+          await sendMessage(chatId, part, {
+            parse_mode: "HTML",
+            ...(i === parts.length - 1 ? MAIN_MENU : {}),
+          });
+        }
       }
       return;
     }
@@ -193,23 +393,34 @@ export function createHandler(deps: BotDeps) {
 
     // ─── 2: Ism ──────────────────────────────────────────────────────────
     if (text && sessionData.step === "request_name") {
-      const { data: products, error } = await pub
-        .from("products")
-        .select("id, price, name:name->>uz")
-        .eq("published", true)
-        .order("sort_order", { ascending: true })
-        .order("name->>uz", { ascending: true });
-      if (error) throw error;
+      const products = await fetchProducts();
 
-      if (!products || products.length === 0) {
+      if (products.length === 0) {
         await setSession(chatKey, { ...sessionData, name: text, step: "request_count" });
         await sendMessage(
           chatId,
           "Rahmat! Nechta kurka jo'jasi (dona) buyurtma qilmoqchisiz? (Faqat raqam yozing):",
           REMOVE_KEYBOARD,
         );
-      } else {
+      } else if (deps.sendPhoto) {
         await setSession(chatKey, { ...sessionData, name: text, step: "request_product" });
+        await sendMessage(chatId, "Rahmat, " + text + "! Mahsulotlarimiz 👇", REMOVE_KEYBOARD);
+        await sendProductCards(chatId, products);
+      } else {
+        const widgetId = await trySendWidget(chatId, buildOrderWidget(products), REMOVE_KEYBOARD);
+        await setSession(chatKey, {
+          ...sessionData,
+          name: text,
+          step: "request_product",
+          ...(widgetId != null ? { widget_message_id: widgetId } : {}),
+        });
+        if (widgetId != null) return;
+        if (deps.editMessageText) {
+          await sendMessage(chatId, "Rahmat, " + text + "! 👇", REMOVE_KEYBOARD);
+          const picker = buildProductPicker(products);
+          await sendMessage(chatId, picker.text, picker.extra);
+          return;
+        }
         await sendMessage(chatId, "Qaysi mahsulotni sotib olmoqchisiz? Tanlang:", {
           reply_markup: {
             keyboard: products.map((p: { name: string }) => [{ text: p.name }]),
@@ -244,18 +455,14 @@ export function createHandler(deps: BotDeps) {
         product_name: product.name,
         product_price: product.price ?? null,
       });
-      await sendMessage(
-        chatId,
-        `Ajoyib tanlov! Nechta ${product.name} (dona) buyurtma qilmoqchisiz? (Faqat raqam yozing):`,
-        REMOVE_KEYBOARD,
-      );
+      await sendMessage(chatId, "Ajoyib tanlov! " + countPrompt(product.name), REMOVE_KEYBOARD);
       return;
     }
 
     // ─── 3: Soni ─────────────────────────────────────────────────────────
     if (text && sessionData.step === "request_count") {
-      const count = parseInt(text);
-      if (isNaN(count)) {
+      const count = parseInt(text.replace(/\s/g, ""), 10);
+      if (isNaN(count) || count < 1 || count > MAX_QTY) {
         await sendMessage(chatId, "Iltimos, faqat raqam kiriting (Masalan: 50):");
         return;
       }
@@ -305,7 +512,18 @@ export function createHandler(deps: BotDeps) {
       if (error) throw error;
 
       await deleteSession(chatKey);
-      await sendMessage(chatId, LEAD_DONE_TEXT, MAIN_MENU);
+      const summary = buildLeadSummaryWidget({
+        name: (sessionData.name as string) || "Noma'lum",
+        phone: String(sessionData.phoneNumber ?? ""),
+        product: productName,
+        count: productCount,
+        total: price == null ? null : total,
+        region,
+        district,
+      });
+      if (await trySendWidget(chatId, summary, MAIN_MENU) == null) {
+        await sendMessage(chatId, LEAD_DONE_TEXT, MAIN_MENU);
+      }
       return;
     }
 

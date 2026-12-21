@@ -4,7 +4,10 @@ import { Lead, WithId } from "@/interfaces";
 import db, { orderBy } from "@/services/database";
 import {
   canConfirmLead,
+  LEAD_FILTERS,
+  type LeadFilter,
   leadItems,
+  matchesLeadFilter,
   leadStateLabel,
   sourceLabel,
 } from "@/utils/leads";
@@ -12,7 +15,7 @@ import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { callPhone } from "@utils/actions";
 import { formatDate, formatPhone, formatSum } from "@utils/format";
 import { Link, Stack, useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -31,6 +34,18 @@ const Leads = () => {
   const [leads, setLeads] = useState<WithId<Lead>[]>([]);
   const [loading, setLoading] = useState(true);
   const [confirming, setConfirming] = useState<WithId<Lead> | null>(null);
+  const [filter, setFilter] = useState<LeadFilter>("new");
+
+  const counts = useMemo(() => {
+    const c = { new: 0, confirmed: 0, rejected: 0, all: 0 } as Record<LeadFilter, number>;
+    for (const l of leads)
+      for (const f of LEAD_FILTERS) if (matchesLeadFilter(l, f.key)) c[f.key]++;
+    return c;
+  }, [leads]);
+  const visible = useMemo(
+    () => leads.filter((l) => matchesLeadFilter(l, filter)),
+    [leads, filter],
+  );
 
   useEffect(() => {
     const unsubscribe = db.leads.watch(
@@ -80,15 +95,37 @@ const Leads = () => {
           ),
         }}
       />
+      <View style={styles.filters}>
+        {LEAD_FILTERS.map((f) => {
+          const active = f.key === filter;
+          return (
+            <Pressable
+              key={f.key}
+              onPress={() => setFilter(f.key)}
+              style={[styles.chip, active && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                {f.label} ({counts[f.key]})
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
       <FlatList
-        data={leads}
+        data={visible}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         ListEmptyComponent={() => (
           <View style={styles.empty}>
             <MaterialIcons name="inbox" size={48} color="#d1d5db" />
             <Text style={styles.emptyText}>
-              Hozircha yangi murojaatlar yo'q
+              {filter === "new"
+                ? "Hozircha yangi murojaatlar yo'q"
+                : filter === "confirmed"
+                  ? "Tasdiqlangan murojaatlar yo'q"
+                  : filter === "rejected"
+                  ? "Bekor qilingan murojaatlar yo'q"
+                  : "Murojaatlar yo'q"}
             </Text>
           </View>
         )}
@@ -224,7 +261,19 @@ const Leads = () => {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
-  list: { padding: 16 },
+  list: { padding: 16, paddingTop: 4 },
+  filters: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#d1d5db",
+    backgroundColor: "#fff",
+  },
+  chipActive: { backgroundColor: "#6366f1", borderColor: "#6366f1" },
+  chipText: { fontSize: 13, fontWeight: "600", color: "#4b5563" },
+  chipTextActive: { color: "#fff" },
   empty: { alignItems: "center", marginTop: 100 },
   emptyText: { color: "#9ca3af", marginTop: 8 },
   badge: {

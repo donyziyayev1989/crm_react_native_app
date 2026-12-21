@@ -71,6 +71,36 @@ export function buildFaqList(faqs: Faq[]) {
   return { text, extra: { parse_mode: "Markdown", reply_markup: { inline_keyboard: rows } } };
 }
 
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Telegram xabar matni chegarasi 4096 belgi; zaxira bilan. */
+const FAQ_MSG_LIMIT = 3800;
+
+/**
+ * FAQ chatning o'zida: har savol qalin, javobi `<blockquote expandable>` ichida (Telegram uni
+ * yig'ilgan holda ko'rsatadi, bosilganda ochiladi). Uzun ro'yxat bir nechta HTML xabarga bo'linadi.
+ */
+export function buildFaqMessages(faqs: Pick<Faq, "question" | "answer">[]): string[] {
+  const header =
+    "❓ <b>Ko'p beriladigan savollar</b>\n<i>Javobni ko'rish uchun savol ostidagi blokni bosing.</i>";
+  const blocks = faqs
+    .filter((f) => f.question?.trim() && f.answer?.trim())
+    .map((f, i) => {
+      const answer = escapeHtml(f.answer.trim()).slice(0, FAQ_MSG_LIMIT - 400);
+      return `<b>${i + 1}. ${escapeHtml(f.question.trim())}</b>\n<blockquote expandable>${answer}</blockquote>`;
+    });
+  const messages: string[] = [];
+  let cur = header;
+  for (const b of blocks) {
+    if (cur.length + b.length + 2 > FAQ_MSG_LIMIT) {
+      messages.push(cur);
+      cur = b;
+    } else cur += `\n\n${b}`;
+  }
+  messages.push(cur);
+  return messages;
+}
+
 export const buildFaqAnswer = (faq: Faq) => `❓ *${faq.question}*\n\n✅ ${faq.answer}`;
 
 /** Telegram contact.phone_number → "+998..." */

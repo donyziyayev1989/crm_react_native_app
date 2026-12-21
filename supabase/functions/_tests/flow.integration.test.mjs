@@ -135,9 +135,10 @@ test("bot: buyurtma oqimi → lead, keyin chat xabari", { skip }, async (t) => {
   // FAQ + about
   await post(msg({ text: "❓ Eng ko'p beriladigan savollar" }));
   assert.match(sent.at(-1).text, /Yetkazish\?/);
-  const faqBtns = sent.at(-1).extra.reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
-  assert.ok(faqBtns.includes("faq_bot-test-f"));
-  assert.ok(!faqBtns.includes("faq_bot-test-g")); // published=false chiqmaydi
+  assert.equal(sent.at(-1).extra.parse_mode, "HTML");
+  assert.match(sent.at(-1).text, /<blockquote expandable>Ha/);
+  assert.doesNotMatch(sent.at(-1).text, /Yashirin savol/); // published=false chiqmaydi
+  // eski xabarlardagi faq_ tugmalari hali ishlaydi
   await post({ callback_query: { id: "cb1", data: "faq_bot-test-f", message: { chat: { id: CHAT } } } });
   assert.match(sent.at(-1).text, /✅ Ha/);
   await post(msg({ text: "ℹ️ Biz haqimizda" }));
