@@ -2,11 +2,10 @@ import OrderCard from "@/components/OrderCard";
 import { Customer, Order, Product, ProductLot, User } from "@/interfaces";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { formatPhone } from "@utils/format";
-import React, { useCallback, useMemo, useState } from "react";
-import { Pressable, SectionList, StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useMemo } from "react";
+import { Pressable, SectionList, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
-import GroupPicker, { GroupBy } from "./GroupPicker";
 
 interface OrderListProps {
   orders: (Order & { id: string })[];
@@ -151,7 +150,6 @@ const OrderList: React.FC<OrderListProps> = ({
   orders,
   customers,
   products,
-  lots,
   users,
   onEdit,
   onDelete,
@@ -165,8 +163,6 @@ const OrderList: React.FC<OrderListProps> = ({
   ListEmptyComponent,
   ListFooterComponent,
 }) => {
-  const [groupBy, setGroupBy] = useState<GroupBy>(null);
-
   // --- Maps for quick access ---
   const customersMap = useMemo(() => {
     const map: Record<string, Customer & { id: string }> = {};
@@ -180,43 +176,13 @@ const OrderList: React.FC<OrderListProps> = ({
     return map;
   }, [products]);
 
-  const lotsMap = useMemo(() => {
-    const map: Record<string, string> = {};
-    lots.forEach((l) => (map[l.id!] = l.name));
-    return map;
-  }, [lots]);
-
   const usersMap = useMemo(() => {
     const map: Record<string, string> = {};
     users.forEach((u) => (map[u.id!] = u.name));
     return map;
   }, [users]);
 
-  // --- Grouping Logic ---
-  const sections = useMemo(() => {
-    const groups: Record<string, (Order & { id: string })[]> = {};
-
-    orders.forEach((order) => {
-      let key = "";
-      if (groupBy === "region") {
-        key = order.region_name || "Mavjud emas";
-      } else if (groupBy === "product") {
-        key = productsMap[order.product_id] || "Noma'lum mahsulot";
-      } else if (groupBy === "lot") {
-        key = lotsMap[order.lotId] || "Partiya aniqlanmadi";
-      }
-
-      if (!groups[key]) groups[key] = [];
-      groups[key].push(order);
-    });
-
-    return Object.keys(groups)
-      .sort()
-      .map((key) => ({
-        title: key,
-        data: groups[key],
-      }));
-  }, [orders, groupBy, productsMap, lotsMap]);
+  const sections = useMemo(() => [{ title: "", data: orders }], [orders]);
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
@@ -237,43 +203,10 @@ const OrderList: React.FC<OrderListProps> = ({
         sections={sections}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
-        ListHeaderComponent={
-          <View className="flex-row items-center gap-2 mb-3">
-            <View className="flex-1">
-              <GroupPicker value={groupBy} onChange={setGroupBy} />
-            </View>
-            {ListHeaderComponent &&
-              (React.isValidElement(ListHeaderComponent) ? (
-                ListHeaderComponent
-              ) : (
-                <ListHeaderComponent />
-              ))}
-          </View>
-        }
+        ListHeaderComponent={ListHeaderComponent}
         ListEmptyComponent={ListEmptyComponent}
         ListFooterComponent={ListFooterComponent}
-        stickySectionHeadersEnabled={true}
         style={{ backgroundColor: "#F2F2F2" }}
-        renderSectionHeader={({ section }) =>
-          section.title ? (
-            <View style={styles.sectionHeader} className="bg-indigo-200">
-              <Text style={styles.sectionTitle}>{section.title}</Text>
-              <Text className="ml-2 font-bold">({section.data.length} ta)</Text>
-
-              <View
-                style={styles.sectionBadge}
-                className="bg-indigo-500 ml-auto"
-              >
-                <Text style={styles.sectionBadgeText}>
-                  {section.data.reduce(
-                    (acc, item) => acc + (Number(item.product_count) || 0),
-                    0,
-                  )}
-                </Text>
-              </View>
-            </View>
-          ) : null
-        }
         renderItem={({ item }) => (
           <OrderItem
             item={item}
@@ -298,41 +231,9 @@ const OrderList: React.FC<OrderListProps> = ({
 export default OrderList;
 
 const styles = StyleSheet.create({
-  groupLabel: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#6b7280",
-    marginRight: 15,
-  },
   listContent: {
     padding: 16,
     paddingBottom: 100,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    marginBottom: 8,
-    borderLeftWidth: 4,
-    borderLeftColor: "#6366f1",
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#374151",
-    textTransform: "uppercase",
-  },
-  sectionBadge: {
-    borderRadius: 12,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  sectionBadgeText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#fff",
   },
   itemWrapper: {
     marginBottom: 10,
