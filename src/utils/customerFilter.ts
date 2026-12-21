@@ -1,5 +1,6 @@
 import { Customer } from "../interfaces";
 import { digitsOnly } from "./phone";
+import { toLatin } from "./translit";
 import { normalizeRegionName } from "./regions";
 
 export interface CustomerFilter {
@@ -17,7 +18,7 @@ export const activeFilterCount = (f: CustomerFilter): number =>
 
 /** Ism taqqoslash uchun: kichik harf, apostroflar olib tashlangan */
 const norm = (s: string | undefined | null) =>
-  (s ?? "").toLowerCase().replace(/['`‘’ʻʼ]/g, "").trim();
+  toLatin(s).toLowerCase().replace(/['`‘’ʻʼ]/g, "").trim();
 
 /**
  * Mijozlarni xotirada filtrlash.

@@ -1,5 +1,6 @@
 import { Customer, Order } from "../interfaces";
 import { digitsOnly } from "./phone";
+import { toLatin } from "./translit";
 import { normalizeRegionName } from "./regions";
 
 export interface OrderFilter {
@@ -26,7 +27,7 @@ export const activeOrderFilterCount = (f: OrderFilter): number =>
   [f.lotId, f.region, f.productId, f.state].filter(Boolean).length;
 
 const norm = (s: string | undefined | null) =>
-  (s ?? "").toLowerCase().replace(/['`‘’ʻʼ]/g, "").trim();
+  toLatin(s).toLowerCase().replace(/['`‘’ʻʼ]/g, "").trim();
 
 /**
  * Xaridlarni xotirada filtrlash.

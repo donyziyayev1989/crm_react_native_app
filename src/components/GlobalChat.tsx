@@ -1,14 +1,10 @@
 import TelegramChatModal from "@/components/TelegramChatModal";
-import { chatEvents } from "@/utils/chat_events";
+import { ChatEventData, chatEvents } from "@/utils/chat_events";
 import React, { useEffect, useState } from "react";
 
 const GlobalChat = () => {
   const [visible, setVisible] = useState(false);
-  const [chatData, setChatData] = useState<{
-    chatId: string;
-    title: string;
-    targetIdentifier: string;
-  } | null>(null);
+  const [chatData, setChatData] = useState<ChatEventData | null>(null);
 
   useEffect(() => {
     const unsubscribe = chatEvents.subscribe((data) => {
@@ -27,6 +23,7 @@ const GlobalChat = () => {
       chatId={chatData.chatId}
       title={chatData.title}
       targetIdentifier={chatData.targetIdentifier}
+      phone={chatData.phone}
     />
   );
 };

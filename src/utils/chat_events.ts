@@ -1,4 +1,5 @@
-type ChatEventCallback = (data: { chatId: string; title: string; targetIdentifier: string }) => void;
+export type ChatEventData = { chatId: string; title: string; targetIdentifier: string; phone?: string };
+type ChatEventCallback = (data: ChatEventData) => void;
 
 class ChatEvents {
   private listeners: ChatEventCallback[] = [];
@@ -10,7 +11,7 @@ class ChatEvents {
     };
   }
 
-  emit(data: { chatId: string; title: string; targetIdentifier: string }) {
+  emit(data: ChatEventData) {
     this.listeners.forEach((l) => l(data));
   }
 }

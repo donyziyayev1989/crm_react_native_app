@@ -3,6 +3,7 @@
 import type { Customer, District, Order, Product, ProductLot, Region, User, WithId } from "../interfaces";
 import { digitsOnly, last9 } from "./phone";
 import { resolvePlace } from "./regions";
+import { toLatin } from "./translit";
 
 export type CustomerDraft = {
   name: string;
@@ -80,7 +81,7 @@ export interface ToolResult {
 
 /** Qidiruv uchun normallashtirish: kichik harf, apostrof variantlari, ortiqcha bo'shliqlar */
 export const normalizeText = (s: string | undefined | null): string =>
-  String(s ?? "")
+  toLatin(String(s ?? ""))
     .toLowerCase()
     .replace(/[ʻʼ’‘`´]/g, "'")
     .replace(/\s+/g, " ")
