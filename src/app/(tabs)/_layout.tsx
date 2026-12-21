@@ -1,4 +1,5 @@
 import OrderModal from "@/components/OrderModal";
+import VoiceAssistant from "@/components/VoiceAssistant";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Tabs } from "expo-router";
 import { useState } from "react";
@@ -163,6 +164,7 @@ export default function TabLayout() {
         visible={modalVisible}
         onClose={() => setModalVisible(false)}
       />
+      <VoiceAssistant />
     </>
   );
 }

@@ -1,0 +1,210 @@
+// Ovozli yordamchi tool'lari (ilova tomoni, MCP-uslubidagi registry). Deklaratsiyalar serverda:
+// supabase/functions/_shared/voice_tools.ts. Bu fayl sof: ma'lumot va I/O tashqaridan beriladi (testlanadi).
+import type { Customer, Order, Product, ProductLot, WithId } from "../interfaces";
+import { digitsOnly } from "./phone";
+
+export type CustomerDraft = {
+  name: string;
+  phone?: string;
+  region_name?: string;
+  district_name?: string;
+  note?: string;
+};
+
+export type OrderDraft = {
+  customer_id?: string;
+  customer_name?: string;
+  customer_phone?: string;
+  lot_id?: string;
+  product_id?: string;
+  product_count?: number;
+  product_price?: number;
+  delivery_price?: number;
+  note?: string;
+};
+
+export type VoiceScreen = "customer" | "order" | "lot" | "customers" | "orders" | "lots" | "leads";
+
+/** Tool natijasida operatorga ko'rsatiladigan narsa */
+export type VoiceAction =
+  | { kind: "customers"; items: WithId<Customer>[] }
+  | { kind: "orders"; items: WithId<Order>[] }
+  | { kind: "customer_draft"; draft: CustomerDraft }
+  | { kind: "order_draft"; draft: OrderDraft }
+  | { kind: "open"; screen: VoiceScreen; id?: string };
+
+export interface ToolContext {
+  customers: WithId<Customer>[];
+  products: WithId<Product>[];
+  lots: WithId<ProductLot>[];
+  customersById: Record<string, WithId<Customer>>;
+  /** Buyurtmalarni olish (db.orders.list) — filtrlar AND */
+  listOrders: (f: { customer_id?: string; lot_id?: string; state?: string }) => Promise<WithId<Order>[]>;
+  /** Partiya bo'yicha buyurtma qilingan mahsulotlar soni (db.orders.sum) */
+  sumLotOrders: (lotId: string) => Promise<number>;
+}
+
+export interface ToolResult {
+  response: Record<string, unknown>;
+  action?: VoiceAction;
+}
+
+/** Qidiruv uchun normallashtirish: kichik harf, apostrof variantlari, ortiqcha bo'shliqlar */
+export const normalizeText = (s: string | undefined | null): string =>
+  String(s ?? "")
+    .toLowerCase()
+    .replace(/[ʻʼ’‘`´]/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+
+export function searchCustomers(customers: WithId<Customer>[], query: string, max = 10): WithId<Customer>[] {
+  const q = normalizeText(query);
+  if (!q) return [];
+  const qDigits = digitsOnly(q);
+  const tokens = q.replace(/[+\d\s-]+/g, " ").split(" ").filter((t) => t.length >= 2);
+  const scored: { c: WithId<Customer>; score: number }[] = [];
+  for (const c of customers) {
+    let score = 0;
+    if (qDigits.length >= 4 && digitsOnly(c.phone).includes(qDigits)) score += 10;
+    if (tokens.length) {
+      const name = normalizeText(c.name);
+      const place = normalizeText(`${c.region_name ?? ""} ${c.district_name ?? ""}`);
+      const nameHits = tokens.filter((t) => name.includes(t)).length;
+      const placeHits = tokens.filter((t) => place.includes(t)).length;
+      if (nameHits + placeHits < tokens.length) {
+        if (!score) continue;
+      } else {
+        score += nameHits * 3 + placeHits + (name.startsWith(tokens[0]) ? 1 : 0);
+      }
+    }
+    if (score > 0) scored.push({ c, score });
+  }
+  return scored.sort((a, b) => b.score - a.score).slice(0, max).map((s) => s.c);
+}
+
+const customerBrief = (c: WithId<Customer>) => ({
+  id: c.id,
+  name: c.name,
+  phone: c.phone,
+  region: c.region_name,
+  district: c.district_name ?? "",
+});
+
+const num = (v: unknown): number | undefined => {
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v.replace(/\s/g, "")) : NaN;
+  return Number.isFinite(n) ? n : undefined;
+};
+const text = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+
+const SCREENS: VoiceScreen[] = ["customer", "order", "lot", "customers", "orders", "lots", "leads"];
+
+export async function runVoiceTool(
+  name: string,
+  args: Record<string, unknown>,
+  ctx: ToolContext,
+): Promise<ToolResult> {
+  switch (name) {
+    case "search_customers": {
+      const items = searchCustomers(ctx.customers, String(args.query ?? ""));
+      return {
+        response: { count: items.length, customers: items.map(customerBrief) },
+        action: items.length ? { kind: "customers", items } : undefined,
+      };
+    }
+    case "search_orders": {
+      const f = { customer_id: text(args.customer_id), lot_id: text(args.lot_id), state: text(args.state) };
+      if (!f.customer_id && !f.lot_id && !f.state) return { response: { error: "Kamida bitta filtr kerak" } };
+      const all = await ctx.listOrders(f);
+      const items = [...all].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 20);
+      const lotName = (id: string) => ctx.lots.find((l) => l.id === id)?.name ?? "";
+      const productName = (id: string) => ctx.products.find((p) => p.id === id)?.name ?? "";
+      return {
+        response: {
+          total: all.length,
+          orders: items.map((o) => ({
+            id: o.id,
+            date: o.date,
+            customer: ctx.customersById[o.customer_id]?.name ?? "",
+            lot: lotName(o.lotId),
+            product: productName(o.product_id),
+            count: o.product_count,
+            price: o.product_price,
+            state: o.state,
+          })),
+        },
+        action: items.length ? { kind: "orders", items } : undefined,
+      };
+    }
+    case "list_lots": {
+      const lots = [...ctx.lots].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 30);
+      return {
+        response: { lots: lots.map((l) => ({ id: l.id, name: l.name, date: l.date, product_count: l.product_count })) },
+      };
+    }
+    case "list_products":
+      return {
+        response: {
+          products: ctx.products
+            .filter((p) => p.active !== false)
+            .map((p) => ({ id: p.id, name: p.name, price: p.price })),
+        },
+      };
+    case "lot_summary": {
+      const lot = ctx.lots.find((l) => l.id === args.lot_id);
+      if (!lot) return { response: { error: "Partiya topilmadi" } };
+      const ordered = await ctx.sumLotOrders(lot.id);
+      const lost = lot.lost_products ?? 0;
+      return {
+        response: {
+          name: lot.name,
+          product_count: lot.product_count,
+          ordered,
+          lost,
+          remaining: (lot.product_count ?? 0) - ordered - lost,
+        },
+      };
+    }
+    case "propose_customer": {
+      const name = text(args.name);
+      if (!name) return { response: { error: "Ism kerak" } };
+      const draft: CustomerDraft = {
+        name,
+        phone: text(args.phone) ? digitsOnly(String(args.phone)) : undefined,
+        region_name: text(args.region_name),
+        district_name: text(args.district_name),
+        note: text(args.note),
+      };
+      return { response: { shown_to_operator: true }, action: { kind: "customer_draft", draft } };
+    }
+    case "propose_order": {
+      const customer_id = text(args.customer_id);
+      if (customer_id && !ctx.customersById[customer_id]) return { response: { error: "Bunday mijoz id yo'q" } };
+      const product_id = text(args.product_id);
+      if (product_id && !ctx.products.some((p) => p.id === product_id))
+        return { response: { error: "Bunday mahsulot id yo'q" } };
+      const lot_id = text(args.lot_id);
+      if (lot_id && !ctx.lots.some((l) => l.id === lot_id)) return { response: { error: "Bunday partiya id yo'q" } };
+      const draft: OrderDraft = {
+        customer_id,
+        customer_name: text(args.customer_name),
+        customer_phone: text(args.customer_phone) ? digitsOnly(String(args.customer_phone)) : undefined,
+        lot_id,
+        product_id,
+        product_count: num(args.product_count),
+        product_price: num(args.product_price),
+        delivery_price: num(args.delivery_price),
+        note: text(args.note),
+      };
+      return { response: { shown_to_operator: true }, action: { kind: "order_draft", draft } };
+    }
+    case "open_screen": {
+      const screen = args.screen as VoiceScreen;
+      if (!SCREENS.includes(screen)) return { response: { error: "Noma'lum ekran" } };
+      const id = text(args.id);
+      if (["customer", "order", "lot"].includes(screen) && !id) return { response: { error: "id kerak" } };
+      return { response: { opened: true }, action: { kind: "open", screen, id } };
+    }
+    default:
+      return { response: { error: `Noma'lum tool: ${name}` } };
+  }
+}

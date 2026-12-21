@@ -113,3 +113,15 @@ insert into crm.private_config (key, value) values
 on conflict (key) do update set value = excluded.value;
 ```
 
+## voice-agent (ovozli yordamchi)
+
+Ilovadagi `VoiceAssistant` (mikrofon tugmasi) uchun Gemini proksi. Kalit faqat serverda:
+
+```
+supabase secrets set GEMINI_API_KEY=...            # ixtiyoriy: GEMINI_MODEL=gemini-3.5-flash-lite
+supabase functions deploy voice-agent
+```
+
+JWT + faol staff talab qilinadi (`send-telegram` kabi). Tool deklaratsiyalari `_shared/voice_tools.ts`, bajarilishi
+ilovada (`src/utils/voice_tools.ts`, ReferenceData + `db`). Yozish tool'lari (`propose_*`) bazaga yozmaydi —
+ilova qoralamani `OrderModal` / `CustomerForm`'da ochadi, saqlashni operator tasdiqlaydi.

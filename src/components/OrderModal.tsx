@@ -3,6 +3,7 @@ import { Customer, Order, WithId } from "@/interfaces";
 import { useRefData } from "@/providers/ReferenceData";
 import db from "@/services/database";
 import { findCustomerByPhone } from "@/utils/customers";
+import type { OrderDraft } from "@/utils/voice_tools";
 import { digitsOnly } from "@/utils/phone";
 import { districtsOfRegion, findDistrictName, findRegion } from "@/utils/regions";
 import React, {
@@ -56,6 +57,8 @@ interface OrderModalProps {
   editLine?: (Order & { id: string }) | null;
   onSuccess?: (order: Order & { id: string }, isEdit: boolean) => void;
   initialCustomer?: (Customer & { id: string }) | null;
+  /** Ovozli yordamchi qoralamasi: yangi buyurtma formasini oldindan to'ldiradi */
+  draft?: OrderDraft | null;
 }
 
 const OrderModal: React.FC<OrderModalProps> = ({
@@ -65,6 +68,7 @@ const OrderModal: React.FC<OrderModalProps> = ({
   editLine,
   onSuccess,
   initialCustomer,
+  draft,
 }) => {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
@@ -187,10 +191,33 @@ const OrderModal: React.FC<OrderModalProps> = ({
         region_name: officialRegion(initialCustomer.region_name),
         district_name: initialCustomer.district_name || "",
       });
+    } else if (draft) {
+      const customer = draft.customer_id
+        ? customers.find((c) => c.id === draft.customer_id)
+        : undefined;
+      const product = products.find((p) => p.id === draft.product_id);
+      const price = draft.product_price ?? product?.price ?? undefined;
+      const str = (n: number | undefined) => (n == null ? "" : String(n));
+      setForm({
+        ...emptyForm,
+        lotId: lotId || draft.lot_id || "",
+        customer_id: customer?.id ?? "",
+        customer_phone: customer?.phone ?? draft.customer_phone ?? "",
+        customer_name: customer?.name ?? draft.customer_name ?? "",
+        region_name: officialRegion(customer?.region_name),
+        district_name: customer?.district_name ?? "",
+        product_id: draft.product_id ?? "",
+        product_count: str(draft.product_count),
+        product_price: str(price),
+        delivery_price: str(draft.delivery_price),
+        note: draft.note ?? "",
+      });
     } else {
       setForm({ ...emptyForm, lotId: lotId || "" });
     }
-  }, [editLine, visible, initialCustomer, lotId, regions, customers]);
+    // products faqat draft uchun kerak; init bir marta (initializedRef)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editLine, visible, initialCustomer, draft, lotId, regions, customers]);
 
   const productOptions = useMemo(
     () => products.map((p) => ({ label: p.name, value: p.id })),
