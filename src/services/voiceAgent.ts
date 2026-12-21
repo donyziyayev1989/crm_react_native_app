@@ -86,6 +86,7 @@ export async function askAgent(text: string, history: GeminiContent[], ref: RefC
       let response: Record<string, unknown>;
       try {
         const r = await runVoiceTool(name, args, ctx);
+        if (__DEV__) console.log(`[voice] ${name}`, JSON.stringify(args), "→", JSON.stringify(r.response).slice(0, 400));
         response = r.response;
         if (r.action) actions.push(r.action);
       } catch (e: any) {

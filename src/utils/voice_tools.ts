@@ -1,7 +1,8 @@
 // Ovozli yordamchi tool'lari (ilova tomoni, MCP-uslubidagi registry). Deklaratsiyalar serverda:
 // supabase/functions/_shared/voice_tools.ts. Bu fayl sof: ma'lumot va I/O tashqaridan beriladi (testlanadi).
-import type { Customer, Order, Product, ProductLot, WithId } from "../interfaces";
+import type { Customer, District, Order, Product, ProductLot, Region, WithId } from "../interfaces";
 import { digitsOnly, last9 } from "./phone";
+import { resolvePlace } from "./regions";
 
 export type CustomerDraft = {
   name: string;
@@ -15,6 +16,8 @@ export type OrderDraft = {
   customer_id?: string;
   customer_name?: string;
   customer_phone?: string;
+  region_name?: string;
+  district_name?: string;
   lot_id?: string;
   product_id?: string;
   product_count?: number;
@@ -55,6 +58,9 @@ export interface ToolContext {
   products: WithId<Product>[];
   lots: WithId<ProductLot>[];
   customersById: Record<string, WithId<Customer>>;
+  /** Viloyat/tuman nomlarini rasmiy yozuvga keltirish uchun (bo'lmasa nomlar o'zgarmaydi) */
+  regions?: WithId<Region>[];
+  districts?: WithId<District>[];
   /** Buyurtmalarni olish (db.orders.list) — filtrlar AND */
   listOrders: (f: { customer_id?: string; lot_id?: string; state?: string }) => Promise<WithId<Order>[]>;
   /** Partiya bo'yicha buyurtma qilingan mahsulotlar soni (db.orders.sum) */
@@ -149,6 +155,18 @@ const num = (v: unknown): number | undefined => {
   return Number.isFinite(n) ? n : undefined;
 };
 const text = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+
+/** AI aytgan joy nomlarini bazadagi yozuvga keltiradi; topilmaganlari haqida modelga izoh */
+function placeOf(ctx: ToolContext, args: Record<string, unknown>) {
+  const region = text(args.region_name);
+  const district = text(args.district_name);
+  if (!ctx.regions?.length) return { region_name: region, district_name: district, note: undefined };
+  const r = resolvePlace(ctx.regions, ctx.districts ?? [], region, district);
+  const note = r.unknown.length
+    ? `Topilmadi: ${r.unknown.map((u) => (u === "region" ? `viloyat "${region}"` : `tuman "${district}"`)).join(", ")}. Operatordan aniqlashtiring.`
+    : undefined;
+  return { region_name: r.region_name || undefined, district_name: r.district_name || undefined, note };
+}
 
 const SCREENS: VoiceScreen[] = ["customer", "order", "lot", "customers", "orders", "lots", "leads"];
 
@@ -250,14 +268,23 @@ export async function runVoiceTool(
     case "propose_customer": {
       const name = text(args.name);
       if (!name) return { response: { error: "Ism kerak" } };
+      const place = placeOf(ctx, args);
       const draft: CustomerDraft = {
         name,
         phone: text(args.phone) ? digitsOnly(String(args.phone)) : undefined,
-        region_name: text(args.region_name),
-        district_name: text(args.district_name),
+        region_name: place.region_name,
+        district_name: place.district_name,
         note: text(args.note),
       };
-      return { response: { shown_to_operator: true }, action: { kind: "customer_draft", draft } };
+      return {
+        response: {
+          shown_to_operator: true,
+          region_name: draft.region_name ?? null,
+          district_name: draft.district_name ?? null,
+          ...(place.note ? { warning: place.note } : {}),
+        },
+        action: { kind: "customer_draft", draft },
+      };
     }
     case "propose_order": {
       const customer_id = text(args.customer_id);
@@ -267,10 +294,13 @@ export async function runVoiceTool(
         return { response: { error: "Bunday mahsulot id yo'q" } };
       const lot_id = text(args.lot_id);
       if (lot_id && !ctx.lots.some((l) => l.id === lot_id)) return { response: { error: "Bunday partiya id yo'q" } };
+      const place = placeOf(ctx, args);
       const draft: OrderDraft = {
         customer_id,
         customer_name: text(args.customer_name),
         customer_phone: text(args.customer_phone) ? digitsOnly(String(args.customer_phone)) : undefined,
+        region_name: customer_id ? undefined : place.region_name,
+        district_name: customer_id ? undefined : place.district_name,
         lot_id,
         product_id,
         product_count: num(args.product_count),
@@ -278,7 +308,13 @@ export async function runVoiceTool(
         delivery_price: num(args.delivery_price),
         note: text(args.note),
       };
-      return { response: { shown_to_operator: true }, action: { kind: "order_draft", draft } };
+      return {
+        response: {
+          shown_to_operator: true,
+          ...(!customer_id && place.note ? { warning: place.note } : {}),
+        },
+        action: { kind: "order_draft", draft },
+      };
     }
     case "open_screen": {
       const screen = args.screen as VoiceScreen;

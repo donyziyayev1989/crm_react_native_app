@@ -107,3 +107,24 @@ describe("search_calls tool", () => {
     expect(r.response.error).toBe("Ruxsat yo'q");
   });
 });
+
+describe("propose_* joy nomlari", () => {
+  const placeCtx: ToolContext = {
+    ...ctx,
+    regions: [{ id: "samarqand", name: "Samarqand" }],
+    districts: [{ id: "d3", name: "Urgut", regionId: "Samarqand" }],
+  };
+  it("mijoz qoralamasida rasmiy nomlar", async () => {
+    const res = await runVoiceTool("propose_customer", { name: "Ali", region_name: "Samarqand viloyati", district_name: "Urgut tumani" }, placeCtx);
+    expect(res.action).toMatchObject({ kind: "customer_draft", draft: { region_name: "Samarqand", district_name: "Urgut" } });
+    expect(res.response.warning).toBeUndefined();
+  });
+  it("buyurtma qoralamasida yangi mijoz joyi", async () => {
+    const res = await runVoiceTool("propose_order", { customer_name: "Ali", district_name: "Urgut" }, placeCtx);
+    expect(res.action).toMatchObject({ draft: { region_name: "Samarqand", district_name: "Urgut" } });
+  });
+  it("topilmasa warning", async () => {
+    const res = await runVoiceTool("propose_customer", { name: "Ali", region_name: "Marsdaryo" }, placeCtx);
+    expect(String(res.response.warning)).toContain("Marsdaryo");
+  });
+});

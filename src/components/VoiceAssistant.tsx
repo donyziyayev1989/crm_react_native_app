@@ -83,6 +83,8 @@ const VoiceAssistant = () => {
         products: ref.products,
         lots: ref.lots,
         customersById: ref.customersById,
+        regions: ref.regions,
+        districts: ref.districts,
       });
       history.current = turn.history;
       push({ role: "assistant", text: turn.reply, actions: turn.actions });
@@ -143,9 +145,19 @@ const VoiceAssistant = () => {
     }
   };
 
+  // Android ochiq Modal ustida ikkinchisini ishonchli ko'rsatmaydi: avval yordamchini yopamiz,
+  // yopilish animatsiyasi (300 ms) tugagach qoralama formasini ochamiz.
+  const openDraft = (fn: () => void) => {
+    setOpen(false);
+    setTimeout(fn, 350);
+  };
+  const openCustomerDraft = (d: CustomerDraft) => openDraft(() => setCustomerDraft(d));
+  /** Qoralama saqlanmay yopilsa suhbatga qaytamiz */
+  const backToAssistant = () => setTimeout(() => setOpen(true), 350);
+
   function runAction(a: VoiceAction) {
-    if (a.kind === "order_draft") setOrderDraft(a.draft);
-    else if (a.kind === "customer_draft") setCustomerDraft(a.draft);
+    if (a.kind === "order_draft") openDraft(() => setOrderDraft(a.draft));
+    else if (a.kind === "customer_draft") openCustomerDraft(a.draft);
     else if (a.kind === "open") go(a.screen, a.id);
   }
 
@@ -197,7 +209,7 @@ const VoiceAssistant = () => {
                 onPress={() =>
                   c.customer
                     ? go("customer", c.customer.id)
-                    : setCustomerDraft({ name: c.contact, phone: digitsOnly(c.phone) })
+                    : openCustomerDraft({ name: c.contact, phone: digitsOnly(c.phone) })
                 }
               >
                 <MaterialIcons name={CALL_ICONS[c.type]} size={18} color={c.type === "missed" ? "#ef4444" : "#6366f1"} />
@@ -313,9 +325,25 @@ const VoiceAssistant = () => {
         </View>
       </CustomModal>
 
-      <OrderModal visible={!!orderDraft} draft={orderDraft} onClose={() => setOrderDraft(null)} />
+      <OrderModal
+        visible={!!orderDraft}
+        draft={orderDraft}
+        onClose={() => {
+          setOrderDraft(null);
+          backToAssistant();
+        }}
+      />
 
-      <CustomModal visible={!!customerDraft} onClose={() => setCustomerDraft(null)} modalTitle="Yangi mijoz">
+      <CustomModal
+        visible={!!customerDraft}
+        onClose={() => {
+          setCustomerDraft(null);
+          backToAssistant();
+        }}
+        modalTitle="Yangi mijoz"
+        // CustomerForm ildizi flex:1 — balandliksiz sheet'da 0 ga siqilib ko'rinmay qolardi
+        sheetStyle={{ height: "90%" }}
+      >
         {customerDraft && (
           <CustomerForm
             isInModal
@@ -332,7 +360,10 @@ const VoiceAssistant = () => {
               order_ids: [],
             }}
             onSuccess={() => setCustomerDraft(null)}
-            onCancel={() => setCustomerDraft(null)}
+            onCancel={() => {
+              setCustomerDraft(null);
+              backToAssistant();
+            }}
           />
         )}
       </CustomModal>

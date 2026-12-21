@@ -94,6 +94,8 @@ export const VOICE_TOOLS: FunctionDeclaration[] = [
         customer_id: str("Mavjud mijoz id"),
         customer_name: str("Yangi mijoz ismi"),
         customer_phone: str("Yangi mijoz telefoni"),
+        region_name: str("Yangi mijoz viloyati (masalan: Samarqand, Toshkent shahri)"),
+        district_name: str("Yangi mijoz tumani (masalan: Urgut)"),
         lot_id: str("Partiya id"),
         product_id: str("Mahsulot id"),
         product_count: num("Soni"),
@@ -127,6 +129,7 @@ export function buildSystemPrompt(today: string): string {
     "- Yaratish so'ralsa faqat propose_customer yoki propose_order chaqir — ular bazaga yozmaydi, operator tasdiqlaydi. 'Yaratildi' dema, 'formani tekshirib saqlang' de.",
     "- Buyurtmadan oldin mijozni search_customers bilan, partiya va mahsulotni list_lots/list_products bilan aniqlang. Partiya aytilmasa eng yangisini ol.",
     "- Qo'ng'iroq qilgan/qo'ng'iroq qilingan raqam aytilsa search_calls bilan top. Raqam mijozga tegishli bo'lsa (customer_id) o'shani ishlat, yo'qsa uni propose_customer yoki propose_order (customer_phone) ga qo'y. Bir nechta mos qo'ng'iroq chiqsa ro'yxatni ko'rsatib, qaysi ekanini so'ra.",
+    "- Yangi mijoz uchun viloyat va tumanni region_name/district_name ga qo'y (faqat nomi, 'viloyati'/'tumani' so'zisiz ham bo'ladi). Natijada warning kelsa, operatorga qaysi joy topilmaganini aytib, aniqlashtir.",
     "- So'z bilan aytilgan sonlarni raqamga aylantir (o'n ikki → 12, bir yarim million → 1500000).",
     "- Bir nechta mos mijoz chiqsa yoki muhim ma'lumot yetishmasa, qisqa savol ber.",
   ].join("\n");
