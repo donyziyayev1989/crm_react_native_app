@@ -7,12 +7,16 @@ import { asr } from "@/services/asr";
 import { askAgent, type GeminiContent } from "@/services/voiceAgent";
 import { formatDate, formatPhone, formatTime } from "@/utils/format";
 import { digitsOnly } from "@/utils/phone";
-import type { CallType, CustomerDraft, OrderDraft, VoiceAction } from "@/utils/voice_tools";
+import type {
+  CallType,
+  CustomerDraft,
+  OrderDraft,
+  VoiceAction,
+} from "@/utils/voice_tools";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -23,13 +27,17 @@ import {
 import CustomerForm from "./CustomerForm";
 import CustomModal from "./CustomModal";
 import OrderModal from "./OrderModal";
+import { voiceEvents } from "@/utils/voice_events";
+import { MicOrb, VoiceBars } from "./VoiceFab";
+import { VoiceOverlay } from "./VoiceOverlay";
 
 type Message =
   | { id: number; role: "user"; text: string }
   | { id: number; role: "assistant"; text: string; actions: VoiceAction[] }
   | { id: number; role: "error"; text: string };
 
-let nextId = 1;
+// Fast Refresh modulni qayta yuklasa ham eski xabarlar bilan to'qnashmasin
+let nextId = Date.now();
 
 const EXAMPLES = [
   "Alisher degan mijozni top",
@@ -39,19 +47,25 @@ const EXAMPLES = [
   "Dilshod kiritgan yangi buyurtmalar",
 ];
 
-const CALL_ICONS: Record<CallType, React.ComponentProps<typeof MaterialIcons>["name"]> = {
+const CALL_ICONS: Record<
+  CallType,
+  React.ComponentProps<typeof MaterialIcons>["name"]
+> = {
   incoming: "call-received",
   outgoing: "call-made",
   missed: "call-missed",
   other: "call",
 };
 
-const formatCallTime = (ts: number) => `${formatDate(new Date(ts))} ${formatTime(ts)}`;
+const formatCallTime = (ts: number) =>
+  `${formatDate(new Date(ts))} ${formatTime(ts)}`;
 
 const VoiceAssistant = () => {
   const router = useRouter();
   const ref = useRefData();
   const [open, setOpen] = useState(false);
+  /** false — ixcham pill (uzoq bosib tinglash), true — to'liq panel */
+  const [expanded, setExpanded] = useState(true);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -62,20 +76,33 @@ const VoiceAssistant = () => {
   const scrollRef = useRef<ScrollView>(null);
 
   const [orderDraft, setOrderDraft] = useState<OrderDraft | null>(null);
-  const [customerDraft, setCustomerDraft] = useState<CustomerDraft | null>(null);
+  const [customerDraft, setCustomerDraft] = useState<CustomerDraft | null>(
+    null,
+  );
 
   useEffect(() => {
-    asr.available().then(setAsrReady).catch(() => setAsrReady(false));
+    asr
+      .available()
+      .then(setAsrReady)
+      .catch(() => setAsrReady(false));
   }, []);
 
-  type NewMessage = Message extends infer M ? (M extends Message ? Omit<M, "id"> : never) : never;
-  const push = (m: NewMessage) =>
-    setMessages((prev) => [...prev, { ...m, id: nextId++ } as Message]);
+  type NewMessage = Message extends infer M
+    ? M extends Message
+      ? Omit<M, "id">
+      : never
+    : never;
+  const push = (m: NewMessage) => {
+    // id updater'dan tashqarida: React updater'ni qayta chaqirsa ham bir xil id ikki marta chiqmaydi
+    const id = nextId++;
+    setMessages((prev) => [...prev, { ...m, id } as Message]);
+  };
 
   const send = async (raw?: string) => {
     const text = (raw ?? input).trim();
     if (!text || busy) return;
     setInput("");
+    setExpanded(true); // so'rov ketdi — pill prujina bilan kattalashib natijani ko'rsatadi
     push({ role: "user", text });
     setBusy(true);
     try {
@@ -91,7 +118,9 @@ const VoiceAssistant = () => {
       history.current = turn.history;
       push({ role: "assistant", text: turn.reply, actions: turn.actions });
       // Bitta qoralama bo'lsa formani darhol ochamiz (saqlash baribir operatorda)
-      const drafts = turn.actions.filter((a) => a.kind === "order_draft" || a.kind === "customer_draft");
+      const drafts = turn.actions.filter(
+        (a) => a.kind === "order_draft" || a.kind === "customer_draft",
+      );
       if (drafts.length === 1) runAction(drafts[0]);
       const nav = turn.actions.find((a) => a.kind === "open");
       if (nav) runAction(nav);
@@ -109,7 +138,10 @@ const VoiceAssistant = () => {
         await asr.prepare((p) => setModelProgress(p));
         setModelProgress(null);
         // Nomlar bo'yicha "biasing": mahsulot va partiya nomlari yaxshiroq tanilsin
-        const words = [...(ref.products ?? []).map((p: any) => p.name), ...(ref.lots ?? []).map((l: any) => l.name)]
+        const words = [
+          ...(ref.products ?? []).map((p: any) => p.name),
+          ...(ref.lots ?? []).map((l: any) => l.name),
+        ]
           .filter(Boolean)
           .join(", ")
           .slice(0, 1000);
@@ -128,6 +160,41 @@ const VoiceAssistant = () => {
     }
   };
 
+  /** Bosish — to'liq panel (yozish yoki mikrofon) */
+  const openFull = () => {
+    setExpanded(true);
+    setOpen(true);
+  };
+  /** Uzoq bosish — Gemini kabi ixcham pill, mikrofon darhol yoqiladi */
+  const openListening = () => {
+    if (busy) return openFull();
+    setExpanded(false);
+    setOpen(true);
+    if (asrReady && !recording) toggleMic();
+  };
+
+  // Tab bar markazidagi Gemini tugmasi shu yerga signal yuboradi
+  const handlers = useRef({ openFull, openListening });
+  handlers.current = { openFull, openListening };
+  useEffect(
+    () =>
+      voiceEvents.subscribe((e) =>
+        e === "listen"
+          ? handlers.current.openListening()
+          : handlers.current.openFull(),
+      ),
+    [],
+  );
+
+  /** Panel yopilsa tinglashni to'xtatamiz (matn yuborilmaydi) */
+  const close = () => {
+    setOpen(false);
+    if (recording) {
+      setRecording(false);
+      asr.stop().catch(() => {});
+    }
+  };
+
   const reset = () => {
     history.current = [];
     setMessages([]);
@@ -137,11 +204,20 @@ const VoiceAssistant = () => {
     setOpen(false);
     switch (screen) {
       case "customer":
-        return router.push({ pathname: "/customers/[customerId]", params: { customerId: id! } });
+        return router.push({
+          pathname: "/customers/[customerId]",
+          params: { customerId: id! },
+        });
       case "order":
-        return router.push({ pathname: "/orders/[orderId]", params: { orderId: id! } });
+        return router.push({
+          pathname: "/orders/[orderId]",
+          params: { orderId: id! },
+        });
       case "lot":
-        return router.push({ pathname: "/lots/[lotId]", params: { lotId: id! } });
+        return router.push({
+          pathname: "/lots/[lotId]",
+          params: { lotId: id! },
+        });
       default:
         return router.push(`/${screen}` as any);
     }
@@ -153,9 +229,14 @@ const VoiceAssistant = () => {
     setOpen(false);
     setTimeout(fn, 350);
   };
-  const openCustomerDraft = (d: CustomerDraft) => openDraft(() => setCustomerDraft(d));
+  const openCustomerDraft = (d: CustomerDraft) =>
+    openDraft(() => setCustomerDraft(d));
   /** Qoralama saqlanmay yopilsa suhbatga qaytamiz */
-  const backToAssistant = () => setTimeout(() => setOpen(true), 350);
+  const backToAssistant = () =>
+    setTimeout(() => {
+      setExpanded(true);
+      setOpen(true);
+    }, 350);
 
   function runAction(a: VoiceAction) {
     if (a.kind === "order_draft") openDraft(() => setOrderDraft(a.draft));
@@ -169,12 +250,19 @@ const VoiceAssistant = () => {
         return (
           <View key={i} style={styles.card}>
             {a.items.map((c: WithId<Customer>) => (
-              <Pressable key={c.id} style={styles.row} onPress={() => go("customer", c.id)}>
+              <Pressable
+                key={c.id}
+                style={styles.row}
+                onPress={() => go("customer", c.id)}
+              >
                 <MaterialIcons name="person" size={18} color="#6366f1" />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.rowTitle}>{c.name}</Text>
                   <Text style={styles.rowSub}>
-                    {formatPhone(c.phone)} · {[c.region_name, c.district_name].filter(Boolean).join(", ")}
+                    {formatPhone(c.phone)} ·{" "}
+                    {[c.region_name, c.district_name]
+                      .filter(Boolean)
+                      .join(", ")}
                   </Text>
                 </View>
                 <MaterialIcons name="chevron-right" size={18} color="#9ca3af" />
@@ -186,14 +274,20 @@ const VoiceAssistant = () => {
         return (
           <View key={i} style={styles.card}>
             {a.items.map((o: WithId<Order>) => (
-              <Pressable key={o.id} style={styles.row} onPress={() => go("order", o.id)}>
+              <Pressable
+                key={o.id}
+                style={styles.row}
+                onPress={() => go("order", o.id)}
+              >
                 <MaterialIcons name="receipt" size={18} color="#6366f1" />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.rowTitle}>
-                    {ref.customersById[o.customer_id]?.name ?? "—"} · {o.product_count} ta
+                    {ref.customersById[o.customer_id]?.name ?? "—"} ·{" "}
+                    {o.product_count} ta
                   </Text>
                   <Text style={styles.rowSub}>
-                    {formatDate(o.date)} · {ref.lotsById[o.lotId]?.name ?? ""} · {o.state}
+                    {formatDate(o.date)} · {ref.lotsById[o.lotId]?.name ?? ""} ·{" "}
+                    {o.state}
                   </Text>
                 </View>
                 <MaterialIcons name="chevron-right" size={18} color="#9ca3af" />
@@ -211,36 +305,62 @@ const VoiceAssistant = () => {
                 onPress={() =>
                   c.customer
                     ? go("customer", c.customer.id)
-                    : openCustomerDraft({ name: c.contact, phone: digitsOnly(c.phone) })
+                    : openCustomerDraft({
+                        name: c.contact,
+                        phone: digitsOnly(c.phone),
+                      })
                 }
               >
-                <MaterialIcons name={CALL_ICONS[c.type]} size={18} color={c.type === "missed" ? "#ef4444" : "#6366f1"} />
+                <MaterialIcons
+                  name={CALL_ICONS[c.type]}
+                  size={18}
+                  color={c.type === "missed" ? "#ef4444" : "#6366f1"}
+                />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.rowTitle}>
                     {formatPhone(c.phone)}
-                    {c.customer || c.contact ? ` · ${c.customer?.name ?? c.contact}` : ""}
+                    {c.customer || c.contact
+                      ? ` · ${c.customer?.name ?? c.contact}`
+                      : ""}
                   </Text>
                   <Text style={styles.rowSub}>
-                    {formatCallTime(c.timestamp)} · {c.customer ? "mijoz" : "yangi mijoz qilish"}
+                    {formatCallTime(c.timestamp)} ·{" "}
+                    {c.customer ? "mijoz" : "yangi mijoz qilish"}
                   </Text>
                 </View>
-                <MaterialIcons name={c.customer ? "chevron-right" : "person-add"} size={18} color="#9ca3af" />
+                <MaterialIcons
+                  name={c.customer ? "chevron-right" : "person-add"}
+                  size={18}
+                  color="#9ca3af"
+                />
               </Pressable>
             ))}
           </View>
         );
       case "order_draft":
         return (
-          <Pressable key={i} style={[styles.card, styles.draft]} onPress={() => runAction(a)}>
+          <Pressable
+            key={i}
+            style={[styles.card, styles.draft]}
+            onPress={() => runAction(a)}
+          >
             <MaterialIcons name="edit-note" size={20} color="#6366f1" />
-            <Text style={styles.draftText}>Buyurtma qoralamasi — ochib tekshiring</Text>
+            <Text style={styles.draftText}>
+              Buyurtma qoralamasi — ochib tekshiring
+            </Text>
           </Pressable>
         );
       case "customer_draft":
         return (
-          <Pressable key={i} style={[styles.card, styles.draft]} onPress={() => runAction(a)}>
+          <Pressable
+            key={i}
+            style={[styles.card, styles.draft]}
+            onPress={() => runAction(a)}
+          >
             <MaterialIcons name="person-add" size={20} color="#6366f1" />
-            <Text style={styles.draftText}>Mijoz qoralamasi: {a.draft.name}</Text>
+            <Text style={styles.draftText}>
+              Mijoz qoralamasi: {a.draft.name}
+            </Text>
           </Pressable>
         );
       default:
@@ -250,25 +370,57 @@ const VoiceAssistant = () => {
 
   return (
     <>
-      <Pressable style={styles.fab} onPress={() => setOpen(true)} accessibilityLabel="Ovozli yordamchi">
-        <MaterialIcons name="mic" size={26} color="#fff" />
-      </Pressable>
-
-      <CustomModal visible={open} onClose={() => setOpen(false)} modalTitle="Ovozli yordamchi">
-        <View style={styles.sheet}>
+      <VoiceOverlay
+        visible={open}
+        expanded={expanded}
+        recording={recording}
+        thinking={busy}
+        onClose={close}
+        header={
+          <View style={styles.header}>
+            <MaterialIcons name="auto-awesome" size={20} color="#4285F4" />
+            <Text style={styles.title}>Ovozli yordamchi</Text>
+            {messages.length > 0 && (
+              <Pressable
+                onPress={reset}
+                style={styles.iconBtn}
+                accessibilityLabel="Yangi suhbat"
+              >
+                <MaterialIcons name="refresh" size={22} color="#6b7280" />
+              </Pressable>
+            )}
+            <Pressable
+              onPress={close}
+              style={styles.iconBtn}
+              accessibilityLabel="Yopish"
+            >
+              <MaterialIcons name="close" size={22} color="#6b7280" />
+            </Pressable>
+          </View>
+        }
+      >
+        {expanded && (
           <ScrollView
             ref={scrollRef}
             style={styles.messages}
-            onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+            onContentSizeChange={() =>
+              scrollRef.current?.scrollToEnd({ animated: true })
+            }
             keyboardShouldPersistTaps="handled"
           >
             {messages.length === 0 && (
               <View style={{ gap: 8 }}>
                 <Text style={styles.hint}>
-                  {asrReady ? "Mikrofonni bosib gapiring yoki yozing." : "Buyruqni yozing (bu qurilmada ovoz moduli yo'q)."}
+                  {asrReady
+                    ? "Mikrofonni bosib gapiring yoki yozing."
+                    : "Buyruqni yozing (bu qurilmada ovoz moduli yo'q)."}
                 </Text>
                 {EXAMPLES.map((e) => (
-                  <Pressable key={e} style={styles.example} onPress={() => send(e)}>
+                  <Pressable
+                    key={e}
+                    style={styles.example}
+                    onPress={() => send(e)}
+                  >
                     <Text style={styles.exampleText}>{e}</Text>
                   </Pressable>
                 ))}
@@ -279,53 +431,77 @@ const VoiceAssistant = () => {
                 <View
                   style={[
                     styles.bubble,
-                    m.role === "user" ? styles.userBubble : m.role === "error" ? styles.errorBubble : styles.botBubble,
+                    m.role === "user"
+                      ? styles.userBubble
+                      : m.role === "error"
+                        ? styles.errorBubble
+                        : styles.botBubble,
                   ]}
                 >
-                  <Text style={m.role === "user" ? styles.userText : styles.botText}>{m.text || "…"}</Text>
+                  <Text
+                    style={m.role === "user" ? styles.userText : styles.botText}
+                  >
+                    {m.text || "…"}
+                  </Text>
                 </View>
                 {m.role === "assistant" && m.actions.map(renderAction)}
               </View>
             ))}
-            {busy && <ActivityIndicator color="#6366f1" style={{ marginVertical: 8 }} />}
+            {busy && (
+              <View style={styles.thinking}>
+                <VoiceBars active />
+                <Text style={styles.hint}>O'ylayapman…</Text>
+              </View>
+            )}
           </ScrollView>
+        )}
 
-          <View style={styles.inputRow}>
-            {messages.length > 0 && (
-              <Pressable onPress={reset} style={styles.iconBtn} accessibilityLabel="Yangi suhbat">
-                <MaterialIcons name="refresh" size={22} color="#6b7280" />
-              </Pressable>
-            )}
-            <TextInput
-              style={styles.input}
-              value={input}
-              onChangeText={setInput}
-              placeholder={
-                modelProgress !== null
-                  ? `Ovoz modeli yuklanmoqda… ${Math.round(modelProgress * 100)}%`
-                  : recording
-                    ? "Tinglayapman…"
-                    : "Buyruq…"
-              }
-              multiline
-              editable={!busy}
+        <View style={[styles.inputRow, !expanded && styles.inputRowCompact]}>
+          {recording && <VoiceBars active />}
+          <TextInput
+            style={[styles.input, !expanded && styles.inputCompact]}
+            value={input}
+            onChangeText={setInput}
+            placeholder={
+              modelProgress !== null
+                ? `Ovoz modeli yuklanmoqda… ${Math.round(modelProgress * 100)}%`
+                : recording
+                  ? "Tinglayapman…"
+                  : "Buyruq…"
+            }
+            placeholderTextColor="#9ca3af"
+            multiline={expanded}
+            editable={!busy}
+          />
+          {asrReady && (
+            <MicOrb
+              dark={false}
+              recording={recording}
+              disabled={modelProgress !== null || busy}
+              onPress={toggleMic}
             />
-            {asrReady && (
-              <Pressable
-                onPress={toggleMic}
-                disabled={modelProgress !== null}
-                style={[styles.iconBtn, recording && styles.recording]}
-                accessibilityLabel={recording ? "To'xtatish" : "Gapirish"}
-              >
-                <MaterialIcons name={recording ? "stop" : "mic"} size={22} color={recording ? "#fff" : "#6366f1"} />
-              </Pressable>
-            )}
-            <Pressable onPress={() => send()} disabled={busy || !input.trim()} style={styles.iconBtn}>
-              <MaterialIcons name="send" size={22} color={busy || !input.trim() ? "#d1d5db" : "#6366f1"} />
-            </Pressable>
-          </View>
+          )}
+          <Pressable
+            onPress={() => send()}
+            disabled={busy || !input.trim()}
+            style={styles.iconBtn}
+          >
+            <MaterialIcons
+              name="send"
+              size={22}
+              color={
+                busy || !input.trim()
+                  ? expanded
+                    ? "#d1d5db"
+                    : "#d1d5db"
+                  : expanded
+                    ? "#4285F4"
+                    : "#4285F4"
+              }
+            />
+          </Pressable>
         </View>
-      </CustomModal>
+      </VoiceOverlay>
 
       <OrderModal
         visible={!!orderDraft}
@@ -374,26 +550,41 @@ const VoiceAssistant = () => {
 };
 
 const styles = StyleSheet.create({
-  fab: {
-    position: "absolute",
-    left: 16,
-    bottom: 96,
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: "#6366f1",
+  header: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    elevation: 6,
-    shadowColor: "#000",
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 4,
   },
-  sheet: { height: 520 },
-  messages: { flex: 1, paddingHorizontal: 4 },
+  title: { flex: 1, fontSize: 17, fontWeight: "700", color: "#111827" },
+  inputRowCompact: {
+    flex: 1,
+    borderTopWidth: 0,
+    paddingTop: 0,
+    paddingHorizontal: 10,
+  },
+  inputCompact: {
+    borderWidth: 0,
+    backgroundColor: "transparent",
+    fontSize: 16,
+    color: "#4285F4",
+  },
+  thinking: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginVertical: 8,
+  },
+  messages: { flex: 1, paddingHorizontal: 14 },
   hint: { color: "#6b7280", marginBottom: 4 },
-  example: { borderWidth: 1, borderColor: "#e5e7eb", borderRadius: 12, padding: 10 },
+  example: {
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    borderRadius: 12,
+    padding: 10,
+  },
   exampleText: { color: "#4b5563" },
   bubble: { padding: 10, borderRadius: 14, maxWidth: "90%" },
   userBubble: { backgroundColor: "#6366f1", alignSelf: "flex-end" },
@@ -401,16 +592,51 @@ const styles = StyleSheet.create({
   errorBubble: { backgroundColor: "#fee2e2", alignSelf: "flex-start" },
   userText: { color: "#fff" },
   botText: { color: "#111827" },
-  card: { marginTop: 6, borderWidth: 1, borderColor: "#e5e7eb", borderRadius: 12, overflow: "hidden" },
-  row: { flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderBottomWidth: 1, borderBottomColor: "#f3f4f6" },
+  card: {
+    marginTop: 6,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    borderRadius: 12,
+    overflow: "hidden",
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#f3f4f6",
+  },
   rowTitle: { fontWeight: "600", color: "#111827" },
   rowSub: { color: "#6b7280", fontSize: 12 },
-  draft: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderColor: "#c7d2fe", backgroundColor: "#eef2ff" },
+  draft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 12,
+    borderColor: "#c7d2fe",
+    backgroundColor: "#eef2ff",
+  },
   draftText: { color: "#4338ca", fontWeight: "600", flex: 1 },
-  inputRow: { flexDirection: "row", alignItems: "flex-end", gap: 4, paddingTop: 8, borderTopWidth: 1, borderTopColor: "#f3f4f6" },
-  input: { flex: 1, maxHeight: 100, borderWidth: 1, borderColor: "#e5e7eb", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
+  inputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    padding: 8,
+    borderTopWidth: 1,
+    borderTopColor: "#f3f4f6",
+  },
+  input: {
+    flex: 1,
+    maxHeight: 100,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    borderRadius: 24,
+    backgroundColor: "#fff",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
   iconBtn: { padding: 8, borderRadius: 20 },
-  recording: { backgroundColor: "#ef4444" },
 });
 
 export default VoiceAssistant;

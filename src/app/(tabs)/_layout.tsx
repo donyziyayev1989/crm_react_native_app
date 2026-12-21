@@ -1,13 +1,11 @@
-import OrderModal from "@/components/OrderModal";
 import VoiceAssistant from "@/components/VoiceAssistant";
+import { VoiceFab } from "@/components/VoiceFab";
+import { voiceEvents } from "@/utils/voice_events";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Tabs } from "expo-router";
-import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 export default function TabLayout() {
-  const [modalVisible, setModalVisible] = useState(false);
-
   return (
     <>
       <Tabs
@@ -67,21 +65,15 @@ export default function TabLayout() {
           name="addOrder"
           options={{
             title: "",
-            tabBarIcon: () => (
-              <View style={styles.addTabContainer}>
-                <View style={styles.addTabInner}>
-                  <MaterialIcons name="add" size={32} color="#fff" />
-                </View>
+            // Markaz: Gemini uslubidagi ovozli yordamchi. Bosish — panel, uzoq bosish — darhol tinglash.
+            tabBarButton: () => (
+              <View style={styles.voiceTab}>
+                <VoiceFab
+                  style={styles.voiceFab}
+                  onPress={() => voiceEvents.emit("open")}
+                  onLongPress={() => voiceEvents.emit("listen")}
+                />
               </View>
-            ),
-            tabBarButton: ({ ref, ...props }) => (
-              <Pressable
-                {...props}
-                onPress={(e) => {
-                  e.preventDefault();
-                  setModalVisible(true);
-                }}
-              />
             ),
           }}
         />
@@ -160,35 +152,12 @@ export default function TabLayout() {
         />
       </Tabs>
 
-      <OrderModal
-        visible={modalVisible}
-        onClose={() => setModalVisible(false)}
-      />
       <VoiceAssistant />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  addTabContainer: {
-    top: -10,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  addTabInner: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: "#6366f1",
-    justifyContent: "center",
-    alignItems: "center",
-    shadowColor: "#6366f1",
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.3,
-    shadowRadius: 4.65,
-    elevation: 8,
-  },
+  voiceTab: { flex: 1, alignItems: "center", justifyContent: "center" },
+  voiceFab: { top: -12 },
 });
