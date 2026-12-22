@@ -18,10 +18,14 @@ const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE
 const apiKey = Deno.env.get("GEMINI_API_KEY");
 // Limit tugasa (429) yoki model topilmasa/vaqtincha ishlamasa (404/5xx) keyingisiga o'tiladi.
 // Har bir modelning limiti alohida. GEMINI_MODELS="a,b,c" (yoki eski GEMINI_MODEL — bitta).
-const models = (Deno.env.get("GEMINI_MODELS") ?? Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite,gemini-3.5-flash")
+// gemini-2.5-* yangi foydalanuvchilarga berilmaydi (404) va prepaid billing talab qilishi mumkin:
+// secrets'da qolib ketgan bo'lsa ham ishlatilmaydi.
+const DEFAULT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash"];
+const configured = (Deno.env.get("GEMINI_MODELS") ?? Deno.env.get("GEMINI_MODEL") ?? "")
   .split(",")
   .map((m) => m.trim())
-  .filter(Boolean);
+  .filter((m) => m && !m.startsWith("gemini-2."));
+const models = configured.length ? configured : DEFAULT_MODELS;
 const model = models[0];
 const shouldFallback = (status: number) => status === 429 || status === 404 || status >= 500;
 
@@ -67,7 +71,7 @@ Deno.serve(async (req) => {
   }
   if (body.action === "set_key") {
     const key = typeof body.key === "string" ? body.key.trim() : "";
-    if (!/^[A-Za-z0-9_\-]{20,100}$/.test(key)) return json({ error: "invalid_key" }, 400);
+    if (!/^[A-Za-z0-9_.\-]{20,200}$/.test(key)) return json({ error: "invalid_key" }, 400);
     const test = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}`, {
       headers: { "x-goog-api-key": key },
     });
